@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/renderer/native/nq_sst_dos_lfb.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party explicit DJGPP direct-LFB borrow adapter",
+      "evidence": "Public DJGPP nearptr and mapped-linear-address documentation supplies the process DS-base subtraction contract. Checked existing graphics mapping only; no new mapping or vendor implementation."
+    },
+    {
+      "path": "src/renderer/r_native_sst_services.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party owned gamma/presentation/LFB services",
+      "evidence": "Independent bounded gamma curve, project-owned CLUT and presentation calls, serialized direct-LFB lease with sticky-error restore retries. Numeric LFB mode fields from SST-1 rev1.61 section 5.20. No vendor ABI/code copied."
+    },
+    {
+      "path": "src/renderer/r_native_sst_services.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party private service lifetime interface",
+      "evidence": "Logical reset and retryable LFB release hooks only."
+    },
+    {
+      "path": "src/renderer/r_native_sst_raster.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party owned shared-frontend raster and state provider",
+      "evidence": "Engine-internal combiner policy, canonical hardware-grid planes with floating parameter writes, FIFO credit accounting and register shadows. Numeric register facts from SST-1 rev1.61 sections 5.2-5.20 and 9.4. No vendor/emulator implementation or ABI copied. Prior source exposure disclosed without a clean-room claim."
+    },
+    {
+      "path": "src/renderer/r_native_sst_raster.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party private raster lifetime and MMIO invalidation hooks",
+      "evidence": "Logical state reset and hardware-shadow/FIFO invalidation ownership only."
+    },
+    {
+      "path": "src/renderer/r_native_sst_resources.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party owned-provider managed and explicit texture ownership",
+      "evidence": "Engine-internal generation-tagged IDs, checked shared storage/packing/upload services, independent reservation/content cell maps for drained raw suballocations, and validated binding snapshots. SST-1 rev1.61 sections 5.50/5.51 provide numeric sampler/LOD field facts. No vendor allocator, declaration, table or implementation copied; prior vendor-source exposure is disclosed without a clean-room claim."
+    },
+    {
+      "path": "src/renderer/r_native_sst_resources.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party private provider resource lifetime and binding interface",
+      "evidence": "Owned hardware-state snapshot and begin/retire/binding hooks, no external ABI or raw resource pointer."
+    },
+    {
+      "path": "src/renderer/r_native_sst_device.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party owned frame-provider device lifecycle",
+      "evidence": "Uses project-owned PCI BIOS/DPMI, control, TMU and fixed-mode services. Read-only pre-init discovery, declared single-TMU/2 MiB profile, sticky submission errors and ordered retryable cleanup. No external Glide call, vendor declaration/layout or implementation copied. This is a provider lifecycle component; full rendering and game integration remain separate."
+    },
+    {
+      "path": "src/renderer/r_native_sst_device.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party private provider device ownership context",
+      "evidence": "Persistent process-lifetime mapping and GPU/TMU ownership with shared readiness/failure helpers for later resource/raster modules; no vendor ABI, raw hardware pointer or copied SDK types."
+    },
+    {
+      "path": "src/renderer/r_native_backend.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party compile-time selection of the native frame provider",
+      "evidence": "Selects the existing external Glide development includes or project-owned internal contracts. This header does not implement, activate or qualify a live owned backend. No vendor implementation or header declaration imported."
+    },
+    {
+      "path": "src/renderer/r_native_sst_backend.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party internal frame-provider input and lifetime contract",
+      "evidence": "Derived from the existing GPL frame frontend's call sites and SST-1 functional field numbers. Types and layouts are engine-owned and not an external ABI. No SDK declaration, layout or implementation copied; vendor-source exposure in prior development is disclosed, with no clean-room claim. A provider implementation and live-game qualification remain separate work."
+    },
+    {
+      "path": "src/renderer/r_native_sst_frame_bindings.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party private vocabulary bridge for the shared native frame frontend",
+      "evidence": "Maps only names already used by the GPL frontend to the owned internal contract. Retains the shared frontend's material, animation, lighting, entity and UI code without importing vendor declarations, layouts or implementation. No external API or wire compatibility is provided."
+    },
+    {
+      "path": "src/renderer/r_native_bsp.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party engine brush borrowing boundary, using actual GPL engine model types",
+      "evidence": "B3 signed/range/span checks and borrowed descriptor only; separate engine source ownership, no vendor implementation or header import"
+    },
+    {
+      "path": "src/renderer/r_native_bsp.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party engine brush borrowing interface",
+      "evidence": "Actual engine model header and existing owned topology API; no copied model layout, vendor ABI or device-library coupling"
+    },
+    {
+      "path": "src/renderer/r_native_world_uv.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party Quake world texture aspect-coordinate conversion",
+      "evidence": "Owned reciprocal conversion between Quake texel UVs and Glide's 256-unit long-axis domain, covered by a C89 host fixture; aspect extents are sourced from vendored Glide 2.x tests, with no vendor code, header or ABI imported"
+    },
+    {
+      "path": "src/renderer/r_native_texture.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party checked conversion of loaded Quake mip textures",
+      "evidence": "Uses actual texture_t offsets and owned palette/mip conversion; the loader layout was inspected as an integration fact. Adds checked four-mip INDEX8 or ARGB1555 fullbright masks, including wrapped crops from non-power-of-two source mip dimensions. No vendor code/header/ABI is imported; this CPU helper makes no GPU upload or residency claim"
+    },
+    {
+      "path": "src/renderer/r_native_texture.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned engine texture preparation boundary",
+      "evidence": "Actual engine texture_t type and native texture payload contract; caller-provided bounded storage/workspace and an explicit fullbright-mask preparation interface for power-of-two face regions over power-of-two or non-power-of-two source mip layouts, no device interface"
+    },
+    {
+      "path": "src/renderer/r_native_sst_texture.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party Quake texture to owned SST1 upload bridge",
+      "evidence": "Converts a loader-owned four-mip texture through project-owned preparation, packing, arena reservation, sampling state and TMU0 upload APIs. No Glide/vendor source, header or ABI import. Caller still owns cache identity, eviction, drained reset and live frame integration; failed upload can retain its reservation and fault the device."
+    },
+    {
+      "path": "src/renderer/r_native_sst_texture.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned Quake texture to SST1 upload interface",
+      "evidence": "Internal caller-owned buffers, palette, device, arena and output contract using project-owned types; no external ABI or vendor declaration."
+    },
+    {
+      "path": "src/renderer/r_native_lifecycle.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party engine session/map/frame lifetime coordinator",
+      "evidence": "Callback-driven ownership state machine, generation exhaustion checks, synchronous frame-borrow release, map drain-before-reuse, and retained device/transport ownership after failed drain; no vendor code, device register writes, hardware attach path or GPU fence claim"
+    },
+    {
+      "path": "src/renderer/r_native_lifecycle.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party native engine lifetime interface",
+      "evidence": "Owned callback contract and public engine lifecycle entry points; no copied Glide ABI or vendor declarations"
+    },
+    {
+      "path": "src/renderer/native/nq_bsp.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU brush-face topology preparation",
+      "evidence": "Owned preflighted signed-surfedge walk, continuity/uniqueness check and fan index emission. Local model.h medge_t layout and assets/model.c CalcSurfaceExtents orientation semantics were inspected as integration facts; no engine implementation or external code copied, no model ABI/layout change, FP, GPU, PVS or engine lifecycle integration."
+    },
+    {
+      "path": "src/renderer/native/nq_bsp.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party borrowed brush-topology view and caller-owned fan outputs",
+      "evidence": "Owned explicit native-endpoint record stride, signed references, index triples and reusable bitset scratch. No external ABI or copied vendor declarations; no engine/model/device capability assumed."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_texture.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU preparation of SST1 16-bit and raw-I8 download rows",
+      "evidence": "SST1 rev1.61 sections 8/5.53 functional facts; owned no-IO packing, documented footprint accounting through 8:1, and nonnegative virtual bases in eight-byte units within one caller-qualified 1/2 MiB bank. I8 uses four bytes per download DWORD, legacy eight-byte download steps, half-sized storage footprints and shared four-byte mip tails. DOSBox-X b6abbd5 address calculations were reviewed as emulator behavior; no implementation or table imported. No wrapping-mask choice or initializer. Vendor initializer exposure is disclosed; no clean-room claim"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_texture.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned TMU0 CPU download-row description",
+      "evidence": "Internal caller-owned download rows and restricted storage/placement results; signed placement byte coordinate remains separate from T8's checked nonnegative eight-byte base word. No external Glide ABI or vendor declaration copied; same vendor-source exposure disclosure as the implementation"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_tmu.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party SST1 TMU cold-start state machine using documented register facts",
+      "evidence": "SST1 rev1.61 sections 4/5 and the pinned Glide 2.x SST1 initializer supply field locations, V-observed values and reset/clock ordering. Owned phase tracker, full-shadow TREX writes, bounded stalls and phase-valid quarantine. No vendor routine, header, default table or code copied or translated. Physical board identity and TREX refresh timing conversion remain open hardware gates; success is not physical qualification"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_identity.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party rendered TMU identity and capacity observation",
+      "evidence": "Glide 2.x SST1 initializer field values, sentinels and geometry candidates are functional facts (V); owned scratch framebuffer snapshot/restore, bounded phase tracking and UNOBSERVED/UNSUPPORTED outcomes. No vendor routine, dither table, probe algorithm or header copied. Physical correctness still requires an identified board; emulator forwarding is not physical evidence."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_upload.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party bounded TMU0 texture upload transaction",
+      "evidence": "Uses owned plan/pack/storage results and either a live arena handle or an explicit caller-owned placement; validates and snapshots metadata before bounded row spans, full register restore and drain. Explicit placement does not establish nonoverlap, generation or in-flight ownership. No probe, allocator or sampling; capacity is a caller-qualified profile constant, not a detected capability."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_sampling.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party textured triangle dispatch with documented register values",
+      "evidence": "Owned RGB565/ARGB1555/I8 textured quads with bounded drain and documented SST1 register values. DOSBox-X b6abbd5 voodoo_emu.cpp was inspected to explain its min-LOD=8 TMU-disable convention; the default single-texel binding instead uses min=7.75/max=8 and a full-period derivative. No emulator implementation copied, generic mip policy, live engine integration or physical filtering precision claim."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_sampling.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned textured sampling state and rect interface",
+      "evidence": "Caller-owned state record; no vendor ABI or capability claim."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_upload.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned upload callback/result contract",
+      "evidence": "Caller-supplied MMIO/TMU0-span/drain callbacks and explicit result codes; no vendor ABI or hardware capability claim."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_identity.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned callback and result contract for post-startup TMU observation",
+      "evidence": "Caller-supplied LFB/TMU/control callbacks and explicitly tri-state result; no assumed capability, no vendor ABI. Same hardware-gate limitation as the implementation."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_tmu.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned TMU startup profile, phase record and admission interface",
+      "evidence": "Caller-owned config/shadow records with field-range and V-profile checks; no vendor ABI, declaration or capability claim imported. Same hardware-gate limitation as the implementation"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_dos.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party PCI BIOS and DJGPP DPMI transport",
+      "evidence": "Owned bounded discovery, checked configuration/mapping/MMIO callbacks and explicit parked-mapping cleanup; bounded TMU0 DWORD spans from SST1 rev1.61 sections 4/8 numeric address facts and documented DJGPP farptr services, no device initialization or external Glide ABI. Vendor initialization sources were read during reference research; no clean-room claim or vendor code/header/table import"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_dos.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned DOS device transport interface",
+      "evidence": "Internal PCI identity, DPMI mapping ownership, bounded LFB/TMU0 download transport and owned declarations; SST1 rev1.61 sections 4/8 functional address facts, no vendor declaration imported. Vendor initialization source exposure is disclosed; no clean-room claim"
+    },
+    {
+      "path": "src/renderer/native/nq_texture.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU texture preparation",
+      "evidence": "Owned bounded mip payload arithmetic, lookup-table color conversion, original-index coverage and fullbright table generation for Quake palette indices 224..255; the table supports INDEX8 palette/chromakey masks and ARGB1555 palette-translated masks, classification precedes translation, and index 255 can remain transparent. Raw I8 conversion uses a checked identity table without palette translation or coverage masks. No device programming, SDK header, source or physical memory-layout table imported"
+    },
+    {
+      "path": "src/renderer/native/nq_texture.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned CPU texture payload interface",
+      "evidence": "Canonical host payload, palette/translation/table/span types; explicit dimensions, level count, original-index coverage and fullbright-table declarations; no external API/ABI"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_clip.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party camera clipping/projection mathematics",
+      "evidence": "Independently written six-plane convex clipping, canonical intersections and original-triangle barycentric weights; no vendor, SDK, emulator or Quake renderer implementation copied"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_clip.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "NitroQuake-owned bounded geometry interface",
+      "evidence": "Caller-owned scratch and result types; explicit projection configuration; no external ABI or camera policy"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_device.c",
+      "license": "GPL-2.0-only",
+      "origin": "Linux sstfb.c DAC identification/programming, sst_init, sst_shutdown and sstfb_set_par mode/DAC concepts",
+      "evidence": "Pinned admitted source; bounded/error-propagating owned transport; fixed Voodoo1 clocks/mode, pass-through and reset recovery; no Linux or vendor SDK runtime"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_regs.h",
+      "license": "GPL-2.0-only",
+      "origin": "Control/mode-register subset of pinned Linux include/video/sstfb.h",
+      "evidence": "Register/bit definitions adapted with prefix and bounded Voodoo1 scope; original retained in linux/sstfb.h; independent COLOR1/CLUT offsets and GPU fastfill behavior from public SST1 rev1.61 register facts, no vendor code/header imported"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_core.c",
+      "license": "GPL-2.0-only",
+      "origin": "Linux sstfb.c sst_calc_pll and __sst_wait_idle; manifest.json pins original bytes",
+      "evidence": "P0.2 admitted source; owned ABI, checked PLL and bounded FBI wait; later independent bounded NOP/whole-SST drain from documented FIFO/status behavior; no vendor code import"
+    },
+    {
+      "path": "src/renderer/native/nq_sst.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "NitroQuake-owned device interface",
+      "evidence": "Internal callbacks/results only; no vendor header import or external Glide ABI"
+    },
+    {
+      "path": "src/renderer/native/nq_sst_raster.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party raster code; independently implemented SST1 register behavior",
+      "evidence": "SST1 rev1.61 sections 5/9 functional facts; no vendor or emulator code/header import; owned internal API, sorted area sign and bounded synchronous bursts; checked Z/W and signed 24-bit RGB gradients with fresh subpixel-corrected starts (5.3/5.7/5.11/5.16, W 5.6/5.10/5.14, depth 5.19); bounded double-buffer completion from 5.24; owned two-triangle screen fade from 5.19/5.28 spatial stipple facts and the engine Draw_FadeScreen predicate; owned solid-alpha rectangle from 5.16/5.18 constant-color/alpha selection and RGB blend factors. Owned constant-Z depth-tested rectangle reuses the bounded rectangle geometry and existing Z16 iterator/compare facts, with both starts refreshed and no camera policy. Owned complete CLUT upload/snapshot from SST1 5.47 numeric index/RGB fields; no gamma curve or scanout claim. Emulator alpha arithmetic was reviewed as test evidence only; no implementation copied. Prior vendor initializer exposure is disclosed; no clean-room claim Owned textured pass controls use SST1 5.16/5.18/5.19 RGB destination-color multiplication, texture-alpha masking, EQUAL and independent auxiliary write enable; phase-dependent dither recovery is enabled for dithered multiplication. Existing first-party blend-quantization analysis and DOSBox-X b6abbd5 numeric behavior informed independent readback expectations; no emulator implementation imported."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_arena.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party logical texture reservation and generation ownership",
+      "evidence": "Owned monotonic CPU allocator using existing storage/nonwrapping-base helpers; caller-owned table, stable owner and generation handles. No vendor source/header/table, device IO, capacity detection, TMU readiness, eviction or engine hunk integration."
+    },
+    {
+      "path": "src/renderer/native/nq_sst_arena.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party logical texture reservation and generation ownership",
+      "evidence": "Owned monotonic CPU allocator using existing storage/nonwrapping-base helpers; caller-owned table, stable owner and generation handles. No vendor source/header/table, device IO, capacity detection, TMU readiness, eviction or engine hunk integration."
+    },
+    {
+      "path": "src/renderer/r_native_frame.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party Quake native frame adapter",
+      "evidence": "Opt-in frame bridge for checked Quake world/brush/alias geometry and Glide submission. World fullbrights use a shared P8 scratch texture with chromakey on supported TMUs; aliases use cached ARGB1555 masks, with equal-depth unlit overlay passes and restored draw state. DOSBox-X captures show submissions; physical behavior and pixel parity remain unqualified. No vendor source or ABI is imported."
+    },
+    {
+      "path": "src/renderer/r_native_frame.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party Quake native frame adapter interface",
+      "evidence": "Internal entry point for the separately selected native game product; absent from software products and native diagnostic link."
+    },
+    {
+      "path": "src/renderer/r_native_lightmap_layout.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU lightmap shape and I8 packing extracted from the native frame adapter",
+      "evidence": "Pure bounded lightmap-grid sizing and grade-payload conversion; preserves the prior frame-adapter math and has no Glide calls, engine globals, vendor source or ABI dependency."
+    },
+    {
+      "path": "src/renderer/r_native_lightmap_layout.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU lightmap layout interface",
+      "evidence": "Small internal API for sample dimensions, compact texture shape and I8 payload packing; caller supplies Quake grade parameters and owns the output buffers."
+    },
+    {
+      "path": "src/renderer/r_native_fade_mask.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party Quake indexed fade stipple mask",
+      "evidence": "Produces the repeating ARGB1555 mask from Quake's 3-of-4 indexed fade predicate; used by the opt-in Glide overlay path, with no vendor code or ABI."
+    },
+    {
+      "path": "src/renderer/r_native_texture_phase.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party BSP texture-coordinate phase restoration",
+      "evidence": "Adds the bounded face-local texturemins phase when a full Quake mip texture is uploaded; independently derives the 256-unit Glide coordinate scaling from the owned aspect-normalization interface, with no vendor source/header or ABI import."
+    },
+    {
+      "path": "src/renderer/r_native_warp.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party RGB565 adaptation of Quake's D_WarpScreen sampling",
+      "evidence": "The compressed row/column coordinates and turbulence-offset relationship are traced to the local GPL D_WarpScreen in src/renderer/d_scan.c. The bounded RGB565 kernel is independently implemented with caller-owned lookup storage, stride/overflow checks and volatile LFB output; the small golden-pixel and full-viewport padding checks are in tools/tests/native/water-warp-rgb565.c. No third-party implementation, Glide ABI or hardware register code is imported."
+    },
+    {
+      "path": "src/renderer/r_native_warp.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party portable RGB565 warp-kernel interface",
+      "evidence": "Defines the internal caller-owned source/destination stride and lookup-workspace contract. It imports no vendor types, API or hardware capability assumptions."
+    }
+  ]
+}

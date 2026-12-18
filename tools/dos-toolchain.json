@@ -1,0 +1,13 @@
+{
+  "djgpp": {
+    "version": "2.05-compatible GCC 12.2.0",
+    "url": "https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-mingw-gcc1220-standalone.zip",
+    "sha256": "6F88B531D216F4D92668C960B5CDE9A829B5611E06D2C3E431041E33F01C1A52",
+    "archiveRoot": "djgpp",
+    "installDirectory": "djgpp-2.05-gcc-12.2.0",
+    "marker": "bin/i586-pc-msdosdjgpp-gcc.exe",
+    "compiler": "bin/i586-pc-msdosdjgpp-gcc.exe",
+    "objdump": "bin/i586-pc-msdosdjgpp-objdump.exe",
+    "target": "i586-pc-msdosdjgpp"
+  }
+}

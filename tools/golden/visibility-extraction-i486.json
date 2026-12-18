@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "b0fdba76ac63f9d6e3c4bebd7a440e1ad9d27fcf",
+  "compilerSha256": "1cffaf67b7b27a5c368d231795db25e3f93b3920fe82db3516fae85104d722b6",
+  "canonicalSourceSha256": {
+    "src/renderer/r_main.c": "b442dd59b03b2f688a32a6af40923b4b14b89cfea29ea682a6a06c797ddd154f",
+    "src/renderer/r_framecontrol_release.inc": "f0f15dea4d3d4d1d924ad3679ca8e17e31b1ae4a8216b76b75163265eafa3cc2",
+    "src/renderer/r_framecontrol_profile.inc": "296c3fb735113a942ab81c30113002add59092574126799ae594128198efedcf"
+  },
+  "cases": [
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": false,
+      "source": "r_main.c",
+      "objectSha256": "f07e3d4bc88810519c9a4a717cde74a2204fff867e3c17581c5cc974ffff298f"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": false,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "59820f00b28504e33f80c9b82f95234df86e4d086f7118f525eb7c7f0f0a719a"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": true,
+      "source": "r_main.c",
+      "objectSha256": "3a344a006ced48b1d023a1c5c11492f29f301f6aca60f862ac0015d3a5a6343a"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": true,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "2ff88807f7d7694c07e1cd2f05bc473a122837450e22d878d7429f8de20b9d85"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": false,
+      "source": "r_main.c",
+      "objectSha256": "6a8b6459e8c0b0db79bc3695e099959c852e86e865389ebffc7142832811953c"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": false,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "59820f00b28504e33f80c9b82f95234df86e4d086f7118f525eb7c7f0f0a719a"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": true,
+      "source": "r_main.c",
+      "objectSha256": "0269cf2b6ffb1a33a5a232d29794a255a8f911a46212aafb9e68ee741198d789"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": true,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "2ff88807f7d7694c07e1cd2f05bc473a122837450e22d878d7429f8de20b9d85"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": false,
+      "source": "r_main.c",
+      "objectSha256": "0b1915d50fa7b0df73b73938cef8be3839c396060ab0002303e13770acb6ee02"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": false,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "b6978ca1bb51a0352eca22bf57a02d0611fb55b7082222d599d7318eb2fa6053"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": true,
+      "source": "r_main.c",
+      "objectSha256": "bbb2ed35c72b7bc4a5886a7c0f8efa9b233be10c1ed0aac5c0d1788423fb2beb"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": true,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "3ca9702458c6d989eb21f59b1047b91642dc204db55af7bfbbc3e91214a59bd0"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": false,
+      "source": "r_main.c",
+      "objectSha256": "e90349c3972d8f26e84b03d286e39b3db3a851553a7eee88a0b882325a238e6d"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": false,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "b6978ca1bb51a0352eca22bf57a02d0611fb55b7082222d599d7318eb2fa6053"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": true,
+      "source": "r_main.c",
+      "objectSha256": "cac14d79eea286bcc7a0071c0079d4c008f199adc18fb56f52771464aec079b9"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": true,
+      "source": "r_framecontrolasm.s",
+      "objectSha256": "3ca9702458c6d989eb21f59b1047b91642dc204db55af7bfbbc3e91214a59bd0"
+    }
+  ]
+}

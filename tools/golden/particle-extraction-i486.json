@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "0b6cd3e19030c4302734b502f9994df0112ba916",
+  "baselineSourceSha256": "44c1de23ba8b18eb77c152c66290ac6276c197d88b25325063bfeb5e2eb0718a",
+  "compilerSha256": "1cffaf67b7b27a5c368d231795db25e3f93b3920fe82db3516fae85104d722b6",
+  "cases": [
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": false,
+      "zeroXY": false,
+      "objectSha256": "c7fc716d2678ecb7451d235bdb44fb8a30f864bc0a935413988a40f8df5f95fa"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": false,
+      "zeroXY": true,
+      "objectSha256": "c7fc716d2678ecb7451d235bdb44fb8a30f864bc0a935413988a40f8df5f95fa"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": true,
+      "zeroXY": false,
+      "objectSha256": "c7fc716d2678ecb7451d235bdb44fb8a30f864bc0a935413988a40f8df5f95fa"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": false,
+      "profile": true,
+      "zeroXY": true,
+      "objectSha256": "c7fc716d2678ecb7451d235bdb44fb8a30f864bc0a935413988a40f8df5f95fa"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": false,
+      "zeroXY": false,
+      "objectSha256": "4a74390ec4281e261813bec126194a179f5fcd803b34c9e910ab5333a8fe9abd"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": false,
+      "zeroXY": true,
+      "objectSha256": "463ed2994659824378c160feb38a90bd9642abdf96407fdc04103a748e938c45"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": true,
+      "zeroXY": false,
+      "objectSha256": "347f597713f9ea7898f3d9f87c3a72e92628dbdae3bdbdff4de7a529f257f708"
+    },
+    {
+      "configuration": "i486-release",
+      "bench": true,
+      "profile": true,
+      "zeroXY": true,
+      "objectSha256": "bcfb7adf8f7d562bd629c6c1910ed764a5b9cf59ec0f8abdfd71cddf14bb2f6d"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": false,
+      "zeroXY": false,
+      "objectSha256": "acd1fbe0b56f07a39b49710c94a6b90fd3735ab6503a51d67c12ab5bf4141a91"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": false,
+      "zeroXY": true,
+      "objectSha256": "d301a8b2d89d844d195279bb7da66091412bee6960f23eef8f612b161ceb2586"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": true,
+      "zeroXY": false,
+      "objectSha256": "8e64bb482f49752b4bb8287aa2f3f6e57b2653da5f3403d990461a3f478594af"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": false,
+      "profile": true,
+      "zeroXY": true,
+      "objectSha256": "4e832230f183f194684930dcfd244a55da669a9402503b490cedf62c80894dd1"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": false,
+      "zeroXY": false,
+      "objectSha256": "27b7ce04c1a0f154921bfaef676da6773c4817ef8fbc909a15796564ef229512"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": false,
+      "zeroXY": true,
+      "objectSha256": "24c1a4ba1679800604c36cdff25550bc8e2f0d0acf816c3173ee669fdd4ba5f9"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": true,
+      "zeroXY": false,
+      "objectSha256": "1072a7a3edb04d4181eca1fa37e7c6716d75c68756eb8101953b4965b6686cdd"
+    },
+    {
+      "configuration": "c-reference",
+      "bench": true,
+      "profile": true,
+      "zeroXY": true,
+      "objectSha256": "7d727c14606242b69968ac2520b5de6d665bb0fd45e8de7d1de2f627de2099b4"
+    }
+  ],
+  "baselineCanonicalSourceSha256": "cca56da026a4e68cef30be9bdf71a8927ef46d35681e794c54a317f66c9deb29"
+}

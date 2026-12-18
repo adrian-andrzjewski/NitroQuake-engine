@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "object": "libfxgl2-dxe_tmp.obj",
+      "objectSha256": "2F04FD1DF1B88C52603D6476C52271A980DE09B928AC2B3514A7451D8D8A67D9",
+      "provenance": "QEMU-3dfx-Arch v10.1.2-2 DXE import archive, dxe3gen output; import archive hash is checked against the pinned wrapper build manifest.",
+      "sections": [
+        {
+          "section": ".text",
+          "ranges": [
+            { "start": 0, "end": 16, "kind": "data", "reason": "The leading bytes contain the DXE filename header (glide2x.DXE), not executable instructions." },
+            { "start": 16, "end": 91, "kind": "code", "reason": "dxe3gen load/unload and registration helper routines; verified with DJGPP objdump -dr." },
+            { "start": 91, "end": 2464, "kind": "data", "reason": "NUL-terminated Glide export-name table passed to the DXE loader; entries end at the first trampoline at 0x9a0." },
+            { "start": 2464, "end": 3504, "kind": "code", "reason": "Generated Glide API dispatch trampolines; every stub is ISA-decoded and linked opcode bytes are compared." }
+          ]
+        },
+        {
+          "section": ".text.startup",
+          "ranges": [
+            { "start": 0, "end": 32, "kind": "code", "reason": "Generated DXE auto-registration startup routine and trailing alignment; ISA-decoded in full." }
+          ]
+        }
+      ]
+    },
+    {
+      "object": "libc-dxe3stat.obj",
+      "objectSha256": "F431D3AE1C43FC1CCD0FB42A10211E5C0A4539A09F96B2A4E6D92E0588D51CE1",
+      "provenance": "DJGPP 2.05 / GCC 12.2.0 runtime DXE helper from the pinned local toolchain; exact object SHA-256 required.",
+      "sections": [
+        {
+          "section": ".text",
+          "ranges": [
+            { "start": 0, "end": 48, "kind": "data", "reason": "Embedded error message used when a DXE module lacks a required symbol." },
+            { "start": 48, "end": 178, "kind": "code", "reason": "__dlerrstatsym machine code through its final call at 0xad; verified with DJGPP objdump -dr." },
+            { "start": 178, "end": 208, "kind": "data", "reason": "Embedded module-loading error message and format string, including NUL and CR/LF terminators." },
+            { "start": 208, "end": 640, "kind": "code", "reason": "Remaining DXE error/statistics routines and alignment bytes; ISA-decoded in full." }
+          ]
+        }
+      ]
+    }
+  ]
+}

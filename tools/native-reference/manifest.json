@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "stage": "reference-only",
+  "repository": "https://github.com/torvalds/linux",
+  "revision": "4405c18c95d2d0f99f6c581ef0ee8591a1aa6ccd",
+  "license": "GPL-2.0-only",
+  "patches": [],
+  "files": [
+    {
+      "path": "linux/sstfb.c",
+      "upstreamPath": "drivers/video/fbdev/sstfb.c",
+      "bytes": 44568,
+      "gitBlob": "8e2c2421028df797a24b9b544d7d7e57a7ebf9dd",
+      "sha256": "cc2a80629a80813da1143eee196fb15441d435e2d04dd858b74905f0ddc96971",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "path": "linux/sstfb.h",
+      "upstreamPath": "include/video/sstfb.h",
+      "bytes": 11333,
+      "gitBlob": "d4a5e41d11739ac387af554dee3aeebc24ad2c50",
+      "sha256": "dea22334cc6869e8c70d9945281795c3b571f6e66c19a7fe84304fed13296b01",
+      "license": "GPL-2.0-only"
+    },
+    {
+      "path": "linux/GPL-2.0",
+      "upstreamPath": "LICENSES/preferred/GPL-2.0",
+      "bytes": 18600,
+      "gitBlob": "ea8e93dc44bc462a2be34e484432cf2b9ec88527",
+      "sha256": "8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa",
+      "license": "GPL-2.0-only"
+    }
+  ],
+  "includes": {
+    "linux/aperture.h": "exclude Linux display ownership; DOS owns selected board",
+    "linux/string.h": "exclude kernel option parsing and string helpers",
+    "linux/kernel.h": "replace BIT/types/array counts/absolute difference locally; omit kernel logging",
+    "linux/module.h": "exclude Linux module registration",
+    "linux/fb.h": "exclude framebuffer framework; use owned mode/device state",
+    "linux/pci.h": "replace with DOS PCI config service; no Linux PCI code import",
+    "linux/delay.h": "replace with bounded DOS timing service",
+    "linux/init.h": "exclude Linux init annotations",
+    "asm/io.h": "replace with owned mapped MMIO callbacks",
+    "linux/uaccess.h": "exclude Linux ioctls and user-copy services",
+    "video/sstfb.h": "use reviewed register/PLL subset from locked header"
+  },
+  "target": {
+    "compilerManifest": "tools/dos-toolchain.json",
+    "cpu": "i486",
+    "execution": "32-bit DJGPP COFF, DOS/DPMI, little endian",
+    "initialHardware": "one PCI Voodoo1; Voodoo2 definitions retained as reference only",
+    "newerCpuPaths": false,
+    "vendorGlide": false,
+    "linuxRuntime": false,
+    "ownedDeclarations": "src/renderer/native/; no vendor ABI/header import",
+    "additionalLibraries": [],
+    "generators": []
+  }
+}

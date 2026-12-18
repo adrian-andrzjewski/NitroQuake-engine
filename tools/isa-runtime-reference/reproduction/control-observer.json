@@ -1,0 +1,84 @@
+{
+  "sourceArchive": {
+    "sourceUrl": "https://www.delorie.com/pub/djgpp/current/v2/djlsr205.zip",
+    "sha256": "80690B6E44FF8BC6C6081FCA1F4FAEBA1591C4490B76EF0EC8B35847BAA5DEEA",
+    "bytes": 2047171,
+    "purpose": "Primary DJGPP 2.05 runtime source for typed code/data and loader review; not an unverified replacement binary."
+  },
+  "toolArchives": [
+    {
+      "url": "https://www.delorie.com/pub/djgpp/current/v2gnu/gcc474b.zip",
+      "sha256": "CC91A9CB80B1F781855D1D84F07BB172CEBF0EE40303A088F33E36D62A5A4D47",
+      "bytes": 15314094
+    },
+    {
+      "url": "https://www.delorie.com/pub/djgpp/current/v2/djdev205.zip",
+      "sha256": "4557DFB6C161D326680AE5FA71F0098AC49425A1B11B90A020B83162EB705DDA",
+      "bytes": 2509574
+    }
+  ],
+  "responseSha256": "58A0F2EF9B9F7539A3596014A7954902188397AE2A1006D7B9EB073563B44A4D",
+  "originalCompilerSha256": "4AF237A9A7BAFCF957A94021F206F07BF4F6628C61FCBFF35C5D418D1C3FC5E9",
+  "originalCompilerPassSha256": "FA75E852BC503CCAC914F0E346A9E146B094EE72FD6B4E6D49AEF26FA253FF30",
+  "objects": [
+    {
+      "object": "libc-assert.obj",
+      "objectSha256": "51C92C6F12FC146470551B62521551675964FA1667D4293FA26BA77CFF3F4360",
+      "sourceSha256": "F8F50E9C04CC6163C4CB4110334A9CF7FD669F405E62C337A2491C487B5808C4",
+      "listingSha256": "186D98A7342FD204C753977E97DA37DAAE312DC7C5642F52512DF917E429A81D",
+      "recipe": {
+        "compiler": "DJGPP GCC 4.7.4",
+        "response": "base",
+        "command": "redir -o c:/assert.log -eo -x gcc @c:/BASE.RSP -x c -S c:/assert.c -o c:/assert.s",
+        "kind": "c"
+      },
+      "allocatedSectionsCompared": [
+        ".bss",
+        ".data",
+        ".eh_frame",
+        ".text"
+      ],
+      "allocatedBytesAndRelocationsMatch": true
+    },
+    {
+      "object": "libc-freopen.obj",
+      "objectSha256": "959952E940A12F8594844CB298E20BEC0BA3A39908753F2BD1CB438001B6A2A3",
+      "sourceSha256": "1929B2A61416E563689A040DEE652CB77494C6E69CD50181948D643135BBB2A8",
+      "listingSha256": "D15601C67AD70B134D53EE2A4242371816BAB6AA298FDF4E9BAAF35C7158A10D",
+      "recipe": {
+        "compiler": "DJGPP GCC 4.7.4",
+        "response": "base",
+        "command": "redir -o c:/freopen.log -eo -x gcc @c:/BASE.RSP -x c -S c:/freopen.c -o c:/freopen.s",
+        "kind": "c"
+      },
+      "allocatedSectionsCompared": [
+        ".bss",
+        ".data",
+        ".eh_frame",
+        ".text"
+      ],
+      "allocatedBytesAndRelocationsMatch": true
+    },
+    {
+      "object": "libc-setvbuf.obj",
+      "objectSha256": "B96CD2A7E610895C843D5218231A81D4C2108475CAFA96D4C31E1537218F98C8",
+      "sourceSha256": "247730320B2E02DC4320A8686D7CE6D38138490161F054F7B5648C774C9C0015",
+      "listingSha256": "5F921AABAECACF2332ED179C1076DFDAB8B797AFDFA41BDF14B0908C8285532D",
+      "recipe": {
+        "compiler": "DJGPP GCC 4.7.4",
+        "response": "base",
+        "command": "redir -o c:/setvbuf.log -eo -x gcc @c:/BASE.RSP -x c -S c:/setvbuf.c -o c:/setvbuf.s",
+        "kind": "c"
+      },
+      "allocatedSectionsCompared": [
+        ".bss",
+        ".data",
+        ".eh_frame",
+        ".text"
+      ],
+      "allocatedBytesAndRelocationsMatch": true
+    }
+  ],
+  "replacesRuntimeObjects": false,
+  "evidence": "Three unchanged DJGPP 2.05 primary sources reproduced with original GCC 4.7.4 in isolated 128 MiB Pentium DOSBox-X. Allocated bytes, flags and normalized relocations match the installed library members. Build-tool reproduction only; no device or physical target qualification."
+}

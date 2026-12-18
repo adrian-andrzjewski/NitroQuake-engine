@@ -1,0 +1,2 @@
+# The opt-in native Glide frame adapter still uses the engine compatibility umbrella.
+src/renderer/r_native_frame.c

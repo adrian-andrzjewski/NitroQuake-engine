@@ -1,0 +1,76 @@
+{
+  "sourceArchive": {
+    "sourceUrl": "https://www.delorie.com/pub/djgpp/current/v2/djlsr205.zip",
+    "sha256": "80690B6E44FF8BC6C6081FCA1F4FAEBA1591C4490B76EF0EC8B35847BAA5DEEA",
+    "bytes": 2047171,
+    "purpose": "Primary DJGPP 2.05 runtime source for typed code/data and loader review; not an unverified replacement binary."
+  },
+  "toolArchives": [
+    {
+      "url": "https://www.delorie.com/pub/djgpp/current/v2gnu/gcc474b.zip",
+      "sha256": "CC91A9CB80B1F781855D1D84F07BB172CEBF0EE40303A088F33E36D62A5A4D47",
+      "bytes": 15314094
+    },
+    {
+      "url": "https://www.delorie.com/pub/djgpp/current/v2/djdev205.zip",
+      "sha256": "4557DFB6C161D326680AE5FA71F0098AC49425A1B11B90A020B83162EB705DDA",
+      "bytes": 2509574
+    }
+  ],
+  "originalCompilerSha256": "4AF237A9A7BAFCF957A94021F206F07BF4F6628C61FCBFF35C5D418D1C3FC5E9",
+  "originalCompilerPassSha256": "FA75E852BC503CCAC914F0E346A9E146B094EE72FD6B4E6D49AEF26FA253FF30",
+  "responseSha256": "D05364E6944C80940DC2FD028527276781AD34845435D8A9F61CD54A335629AA",
+  "privateHeader": {
+    "path": "primary/djgpp/src/libm/math/fdlibm.h",
+    "sha256": "CA7F6E7864F1C61A2EA04A34533C6BC63670FD32DE81C1B49224BF59168ECB02"
+  },
+  "objects": [
+    {
+      "object": "libm-s_ceil.obj",
+      "objectSha256": "61BB67EE94C1826E5D36B7570BB6E8BDB8D71076E82F70910A673813643D50A2",
+      "assembly": "listings/libm-s_ceil.s",
+      "assemblySha256": "E6CF2EE34BBA1EAECD73E68E5F22C61ED50314D757367DC903E3C167B7CA55BF",
+      "handwrittenAssembly": false,
+      "allocatedSectionsCompared": [
+        ".bss",
+        ".data",
+        ".eh_frame",
+        ".text"
+      ],
+      "primarySource": "primary/djgpp/src/libm/math/s_ceil.c",
+      "primarySourceSha256": "528403719BAE4B2A4120887DF165275B6445B5CA7106F056288584A25D610115",
+      "cSource": "primary/djgpp/src/libm/math/s_ceil.c",
+      "reproduction": {
+        "compiler": "DJGPP GCC 4.7.4",
+        "response": "libm",
+        "kind": "c",
+        "command": "redir -o d:/s_ceil.log -eo -x gcc @d:/LIBM.RSP -x c -S d:/s_ceil.c -o d:/s_ceil.s"
+      }
+    },
+    {
+      "object": "libm-s_fabs.obj",
+      "objectSha256": "C479B09B73F792562A1728EE45467E387C5A4D0BCC769C9EC5B2FA8BFDEF0829",
+      "assembly": "listings/libm-s_fabs.s",
+      "assemblySha256": "D194AEAA3FF5A1CFD75A335FE9DBFFBC745D729D4B1C7147E6F48A36314BAB9B",
+      "handwrittenAssembly": false,
+      "allocatedSectionsCompared": [
+        ".bss",
+        ".data",
+        ".eh_frame",
+        ".text"
+      ],
+      "primarySource": "primary/djgpp/src/libm/math/s_fabs.c",
+      "primarySourceSha256": "9123AAA7D0C3B538DB9F37D2CDE1156D56013D1394F6A798FA5A6C5363E31B3A",
+      "cSource": "primary/djgpp/src/libm/math/s_fabs.c",
+      "reproduction": {
+        "compiler": "DJGPP GCC 4.7.4",
+        "response": "libm",
+        "kind": "c",
+        "command": "redir -o d:/s_fabs.log -eo -x gcc @d:/LIBM.RSP -x c -S d:/s_fabs.c -o d:/s_fabs.s"
+      }
+    }
+  ],
+  "allocatedBytesAndRelocationsMatch": true,
+  "replacesRuntimeObjects": false,
+  "evidence": "Unchanged DJGPP 2.05 Sun fdlibm sources and private header; original GCC 4.7.4 on isolated 128 MiB Pentium DOSBox-X, existing libm.rsp with C: tool mount and D: source/output mount. Exact allocated bytes, flags and normalized relocations match installed libm members. Original notices retained. Build-tool reproduction only."
+}
