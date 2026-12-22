@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -29,7 +30,7 @@ def sha(data):
 
 
 def production_function():
-    source = SOURCE.read_text(encoding='utf-8')
+    source = production_source(ROOT)
     pattern = re.compile(
         r'(?ms)^static\s+int\s+' + re.escape(FUNCTION) +
         r'\s*\([^)]*\)\s*\n\{.*?^\}')

@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -168,7 +169,7 @@ def main():
                 raise
             compiler_command = [zig, 'cc']
 
-    source_text = SOURCE.read_text(encoding='utf-8')
+    source_text = production_source(ROOT)
     entity_text = ENTITY_SOURCE.read_text(encoding='utf-8')
     functions = {
         'frame_finite': extract_definition(source_text, 'frame_finite', 'int'),

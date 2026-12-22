@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -18,7 +19,7 @@ ENTITY_SOURCE = ROOT / 'src/renderer/r_native_entity.c'
 FIXTURE = ROOT / 'tools/tests/native/sprite-vertex.c'
 FUNCTION_MARKER = '/* PRODUCTION_FUNCTIONS_INSERTED_HERE */'
 FUNCTIONS = ('frame_finite', 'frame_overlay_lod', 'frame_glide_uv_scale',
-             'frame_overlay_texture_side', 'frame_sprite_uv_scale',
+             'frame_overlay_texture_plan', 'frame_sprite_uv_scale',
              'frame_project_sprite_point', 'frame_clip_sprite_near',
              'frame_sprite_vertex')
 PASS_LINE = re.compile(r'SPRITE_VERTEX_PASS CHECKS=(\d+)')
@@ -108,14 +109,14 @@ def main():
                 raise
             compiler_command = [zig, 'cc']
 
-    source_text = SOURCE.read_text(encoding='utf-8')
+    source_text = production_source(ROOT)
     overlay_text = OVERLAY_SOURCE.read_text(encoding='utf-8')
     entity_text = ENTITY_SOURCE.read_text(encoding='utf-8')
     return_types = {
         'frame_finite': 'int',
         'frame_overlay_lod': 'int',
         'frame_glide_uv_scale': 'float',
-        'frame_overlay_texture_side': 'int',
+        'frame_overlay_texture_plan': 'int',
         'frame_sprite_uv_scale': 'int',
         'frame_project_sprite_point': 'void',
         'frame_clip_sprite_near': 'int',
@@ -123,7 +124,7 @@ def main():
     }
     # NB-16: overlay LOD/side helpers moved to the overlay TU; sprite
     # projection helpers moved to the entity TU.
-    overlay_funcs = {'frame_overlay_lod', 'frame_overlay_texture_side'}
+    overlay_funcs = {'frame_overlay_lod', 'frame_overlay_texture_plan'}
     entity_funcs = {'frame_sprite_uv_scale', 'frame_project_sprite_point',
                     'frame_clip_sprite_near', 'frame_sprite_vertex'}
     functions = {

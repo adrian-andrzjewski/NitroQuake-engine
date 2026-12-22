@@ -10,13 +10,30 @@
 
 #define R_NATIVE_OVERLAY_TEXTURE_SIDE 256U
 #define R_NATIVE_OVERLAY_SCRATCH_COUNT 9U
+#define R_NATIVE_OVERLAY_SCRATCH_ASPECTS 4U
+#define R_NATIVE_OVERLAY_SCRATCH_SLOTS \
+    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_ASPECTS)
 #define R_NATIVE_GLIDE_NEAR_Z 1.0f
 #define MAXWORKINGVERTS 20
+
+typedef int GrAspectRatio_t;
+#define GR_ASPECT_1x1 0
+#define GR_ASPECT_2x1 1
+#define GR_ASPECT_4x1 2
+#define GR_ASPECT_8x1 3
 
 typedef enum {
     GR_LOD_1, GR_LOD_2, GR_LOD_4, GR_LOD_8, GR_LOD_16,
     GR_LOD_32, GR_LOD_64, GR_LOD_128, GR_LOD_256
 } GrLOD_t;
+
+typedef struct {
+    uint32_t long_side;
+    uint32_t width, height;
+    uint32_t slot;
+    GrLOD_t lod;
+    GrAspectRatio_t aspect;
+} r_native_overlay_texture_plan_t;
 
 typedef struct {
     float sow, tow, oow;
@@ -107,9 +124,8 @@ int main(void)
 {
     GrVertex output, untouched;
     emitpoint_t input;
-    uint32_t side, slot;
+    r_native_overlay_texture_plan_t plan;
     float uv_scale;
-    GrLOD_t lod;
 
     vid.width = 640;
     vid.height = 480;
@@ -123,10 +139,13 @@ int main(void)
 
     CHECK(frame_sprite_uv_scale(96U, 48U, &uv_scale));
     CHECK_NEAR(uv_scale, 2.0f, 0.0001f);
-    CHECK(frame_overlay_texture_side(96U, 48U, &side, &slot, &lod));
-    CHECK(side == 128U);
-    CHECK(slot == 7U);
-    CHECK(lod == GR_LOD_128);
+    CHECK(frame_overlay_texture_plan(96U, 48U, &plan));
+    CHECK(plan.long_side == 128U);
+    CHECK(plan.width == 128U);
+    CHECK(plan.height == 64U);
+    CHECK(plan.slot == 29U);
+    CHECK(plan.lod == GR_LOD_128);
+    CHECK(plan.aspect == GR_ASPECT_2x1);
     CHECK(frame_sprite_vertex(&output, &input, uv_scale));
     CHECK_NEAR(output.x, 320.0f, 0.001f);
     CHECK_NEAR(output.y, 240.0f, 0.001f);

@@ -32,7 +32,19 @@ typedef struct { char name[16]; } texture_t;
 #define GR_TMU1 1
 #define VID_GRADES 64
 #define GR_TEXTABLE_PALETTE 2
-#define MAX_MIPMAPS_PER_SST 1024U
+#define MAX_MIPMAPS_PER_SST 1024
+#define RNB_MAX_TEXTURES 1024U
+#define R_NATIVE_TEXTURE_CLASS_WORLD_BASE 0
+typedef enum {
+    R_NATIVE_TEXTURE_CLASS_WORLD_FULLBRIGHT = 1,
+    R_NATIVE_TEXTURE_CLASS_LIGHTMAP = 2,
+    R_NATIVE_TEXTURE_CLASS_ALIAS_SKIN = 3,
+    R_NATIVE_TEXTURE_CLASS_OVERLAY = 4
+} r_native_texture_class_t;
+#define GR_TEXTURECLAMP_WRAP 0
+#define GR_TEXTUREFILTER_POINT_SAMPLED 0
+#define FXFALSE 0
+typedef int GrMipMapMode_t;
 #define R_NATIVE_WORLD_TAIL_SLOTS 16U
 #define R_NATIVE_LIGHTMAP_BLOCK_BYTES (16U * 1024U)
 
@@ -131,6 +143,8 @@ static uint32_t grTexTextureMemRequired(int mask, const GrTexInfo *info)
     if (mask != GR_MIPMAPLEVELMASK_BOTH || info->largeLod < 0 ||
             info->largeLod > 14)
         return 0U;
+    if (info->largeLod == 2 && info->smallLod == 5 && info->format == 10)
+        return 10880U;
     return 1024U << (uint32_t)info->largeLod;
 }
 
@@ -152,6 +166,88 @@ static void frame_world_texture_remove(uint32_t hole)
         return;
     r_native_frame_textures[hole].texture = NULL;
     --r_native_frame_texture_count;
+}
+
+static uint32_t r_native_frame_texture_handles_used;
+static int r_native_frame_idle_failed;
+static int r_native_frame_world_pending_present;
+static int r_native_frame_test_failed_allocation_class = -1;
+static int r_native_frame_test_failed_allocation_tmu;
+static int r_native_frame_test_failed_allocation_width;
+static int r_native_frame_test_failed_allocation_height;
+static uint32_t frame_alias_recycle_slot(uint32_t bytes, uint32_t total,
+        int last_request_frame);
+static int texture_device_error, reject_texture_free;
+static unsigned freed_textures, retry_allocations;
+static GrMipMapId_t freed_handles[2];
+static uint32_t guTexMemQueryAvail(int tmu);
+static int frame_world_texture_evict(int last_request_frame, int *drained);
+static int frame_world_crop_evict(uint32_t required, int *drained);
+
+typedef struct {
+    int valid, tmu, lod_min, lod_max, aspect_ratio, format;
+} GrMipMapInfo;
+typedef struct {
+    const texture_t *texture;
+    GrMipMapId_t mipmap;
+    uint32_t last_request_frame;
+    uint8_t lod_dither, small_lod, format;
+} r_native_frame_crop_slot_t;
+typedef struct {
+    r_native_frame_crop_slot_t slots[2];
+    unsigned recent;
+    int recent_was_hit;
+} r_native_frame_crop_pair_t;
+static r_native_frame_crop_pair_t r_native_frame_crop_stream[5][7];
+static unsigned r_native_frame_crop_slot_mask = 1U;
+
+static const GrMipMapInfo *guTexGetMipMapInfo(GrMipMapId_t handle)
+{
+    static const GrMipMapInfo info[] = {
+        {1, GR_TMU0, 3, 3, 3, 10},
+        {1, GR_TMU0, 4, 4, 3, 10},
+        {1, GR_TMU0, 5, 5, 3, 10}
+    };
+    return handle >= 30 && handle < 33 ? &info[handle - 30] : NULL;
+}
+
+static int RNB_LastError(void)
+{
+    return texture_device_error;
+}
+
+static uint32_t RNB_TextureManagedCount(void)
+{
+    return r_native_frame_texture_handles_used;
+}
+
+static int RNB_TextureFree(GrMipMapId_t handle)
+{
+    if (reject_texture_free || freed_textures >= 2U) {
+        texture_device_error = 1;
+        return 0;
+    }
+    freed_handles[freed_textures++] = handle;
+    return 1;
+}
+
+static GrMipMapId_t frame_texture_allocate(int class_id, int tmu, int lod_mask,
+        int width, int height, int format, int mip_mode, int small_lod,
+        int large_lod, int aspect, int clamp_s, int clamp_t,
+        int min_filter, int mag_filter, float bias, int lod_blend)
+{
+    ++retry_allocations;
+    if (class_id != R_NATIVE_TEXTURE_CLASS_WORLD_BASE || tmu != GR_TMU0 ||
+            lod_mask != GR_MIPMAPLEVELMASK_BOTH || width != 64 || height != 64 ||
+            format != 10 || mip_mode != 1 || small_lod != 5 || large_lod != 2 ||
+            aspect != 3 || clamp_s || clamp_t || min_filter || mag_filter ||
+            bias != 0.0f || lod_blend) {
+        texture_device_error = 1;
+        return GR_NULL_MIPMAP_HANDLE;
+    }
+    /* Aggregate space is ample from the start. Only freeing both adjacent
+     * owners makes a suitable span available in the mock allocator. */
+    return freed_textures == 2U ? 50 : GR_NULL_MIPMAP_HANDLE;
 }
 
 /* PRODUCTION_FUNCTION_INSERTED_HERE */
@@ -273,6 +369,66 @@ static GrMipMapId_t reserve_skin(uint32_t width, uint32_t height, int arena_rese
     return reserve_skin_for_draw(width, height, arena_reset, 0);
 }
 
+static int RNB_TextureAddress(GrMipMapId_t handle, uint32_t *address)
+{
+    if (handle != 1) return 0;
+    *address = 192U * 1024U;
+    return 1;
+}
+
+static int check_owned_alias_reservation(int reuse)
+{
+    const struct { const char *name; } model_data = { "fixture" }, *model = &model_data;
+    uint32_t width = reuse ? 256 : 32, height = reuse ? 128 : 32;
+    uint32_t bytes = reuse ? 65536U : 1024U;
+    uint32_t available, slot = 0, new_slot, total = 2U << 20;
+    uint32_t span_address = 0, span_bytes = 0;
+    int mipmap_lod = 0, aspect = 0, base_format = 0, has_fullbright = 0;
+    int recycled = 0, suballocated = 0, arena_reset = 0, viewmodel = 0;
+    GrMipMapId_t handle;
+    unsigned previous_resets = resets;
+    unsigned previous_drains = overwrite_drains;
+
+    r_native_frame_tmu_bytes[GR_TMU0] = total;
+    r_native_frame_alias_skin_count = new_slot = reuse ? 2 : 0;
+    r_native_frame_alias_retry_failed = 0;
+    /* The mock allocation succeeds once overlay scratch has been released,
+     * even if the free bytes before the allocating call were too low. */
+    available_bytes = bytes - 8U;
+    allocation_failures = reuse;
+    if (reuse) {
+        r_native_alias_skin_t *entries = r_native_frame_alias_skins;
+        memset(entries, 0, 2 * sizeof(*entries));
+        entries[0].generation = r_native_frame_arena_generation;
+        entries[0].span_address = 192U * 1024U;
+        entries[0].span_bytes = entries[0].live_bytes = bytes;
+        entries[0].mipmap = 26;
+        entries[0].fullbright_mipmap = GR_NULL_MIPMAP_HANDLE;
+        entries[0].last_request_frame = r_framecount;
+        entries[1] = entries[0];
+        entries[1].span_address += bytes;
+        entries[1].mipmap = 27;
+        entries[1].last_request_frame = r_framecount - 1;
+        r_native_frame_world_pending_present = 1;
+    }
+#define NQ_DOS_SST1 1
+/* PRODUCTION_ALIAS_RESERVATION_INSERTED_HERE */
+#undef NQ_DOS_SST1
+    CHECK(resets == previous_resets && !suballocated && span_bytes == bytes);
+    if (reuse) {
+        CHECK(recycled && handle == 27 && slot == 1 && span_address == 256U * 1024U);
+        CHECK(overwrite_drains == previous_drains + 1U);
+    } else {
+        CHECK(!recycled && handle == 1 && slot == new_slot &&
+                span_address == 192U * 1024U &&
+                span_address != total - available_bytes - bytes);
+    }
+    r_native_frame_world_pending_present = 0;
+    return 0;
+cache_miss:
+    return 1;
+}
+
 static int check_skin_retry(void)
 {
     r_native_frame_alias_skin_count = 0U;
@@ -332,11 +488,11 @@ static int check_shared_spans(void)
     other->span_address = 256U * 1024U;
     other->span_bytes = 98304U;
     other->last_request_frame = 33;
-    CHECK(frame_alias_recycle_slot(65536U, total, 0) == 0U);
+    CHECK(frame_alias_recycle_slot(65536U, total, r_framecount - 8) == 0U);
     other->last_request_frame = 32;
-    CHECK(frame_alias_recycle_slot(65536U, total, 0) == 1U);
+    CHECK(frame_alias_recycle_slot(65536U, total, r_framecount - 8) == 1U);
     other->fullbright_mipmap = 8;
-    CHECK(frame_alias_recycle_slot(65536U, total, 0) == 0U);
+    CHECK(frame_alias_recycle_slot(65536U, total, r_framecount - 8) == 0U);
     other->generation = 8U;
     CHECK(frame_alias_tail_find(16384U) == owner);
     other->generation = 9U;
@@ -348,8 +504,8 @@ static int check_shared_spans(void)
     CHECK(owner->live_bytes == 65536U && owner->span_bytes == 103808U);
     CHECK(frame_alias_tail_find(38272U) == owner);
     CHECK(frame_alias_tail_find(38280U) == NULL);
-    CHECK(frame_alias_recycle_slot(103816U, total, 0) == 2U);
-    CHECK(frame_alias_recycle_slot(103808U, total, 0) == 0U);
+    CHECK(frame_alias_recycle_slot(103816U, total, r_framecount - 8) == 2U);
+    CHECK(frame_alias_recycle_slot(103808U, total, r_framecount - 8) == 0U);
     owner->span_address = total - owner->span_bytes;
     CHECK(frame_alias_tail_find(16384U) == NULL);
     owner->span_address = 2097152U - 32768U;
@@ -428,9 +584,9 @@ static int check_viewmodel_span_recovery(void)
     entries[0].span_address = 789856U;
     entries[0].span_bytes = entries[0].live_bytes = bytes;
     entries[0].mipmap = entries[0].fullbright_mipmap = 26;
-    CHECK(frame_alias_recycle_slot(bytes, total, 0) ==
+    CHECK(frame_alias_recycle_slot(bytes, total, r_framecount - 8) ==
             r_native_frame_alias_skin_count);
-    CHECK(frame_alias_recycle_slot(bytes, total, 1) == 0U);
+    CHECK(frame_alias_recycle_slot(bytes, total, r_framecount) == 0U);
     available_bytes = 4576U;
     before_drains = overwrite_drains;
     before_resets = resets;
@@ -493,8 +649,8 @@ static int check_world_eviction(void)
     CHECK(owner->span_bytes == 22016U);
     CHECK(frame_alias_tail_find(16384U) == owner);
     CHECK(frame_alias_tail_claim(owner, 16384U) == 136704U);
-    CHECK(frame_alias_recycle_slot(5640U, 1U << 20, 0) == 1U);
-    CHECK(frame_alias_recycle_slot(5632U, 1U << 20, 0) == 0U);
+    CHECK(frame_alias_recycle_slot(5640U, 1U << 20, r_framecount - 8) == 1U);
+    CHECK(frame_alias_recycle_slot(5632U, 1U << 20, r_framecount - 8) == 0U);
 
     /* The base remains live while a separate raw handle uses the tail. */
     owner->live_bytes = 8192U;
@@ -826,6 +982,179 @@ static int check_pressure_report(void)
     return 0;
 }
 
+static int check_crop_victim(void)
+{
+    const texture_t brick = { "brick" };
+    uint32_t frame = (uint32_t)r_framecount;
+    r_native_frame_crop_pair_t pair = {
+        .slots = {
+            {.texture = &brick, .last_request_frame = frame - 1U,
+                .small_lod = 3, .format = 10},
+            {.texture = &brick, .last_request_frame = frame,
+                .small_lod = 3, .format = 10},
+        },
+        .recent = 1,
+    };
+
+    CHECK(frame_crop_victim(&pair, 3, 10, 0) == 1U);
+    pair.recent_was_hit = 1;
+    CHECK(frame_crop_victim(&pair, 3, 10, 0) == 0U);
+    pair.recent_was_hit = 0;
+    CHECK(frame_crop_victim(&pair, 4, 10, 0) == 0U);
+    CHECK(frame_crop_victim(&pair, 3, 9, 0) == 0U);
+    CHECK(frame_crop_victim(&pair, 3, 10, 1) == 0U);
+    pair.slots[0].last_request_frame = frame - 2U;
+    CHECK(frame_crop_victim(&pair, 3, 10, 0) == 0U);
+    pair.slots[0].last_request_frame = frame - 1U;
+    pair.slots[0].texture = NULL;
+    CHECK(frame_crop_victim(&pair, 3, 10, 0) == 0U);
+    memset(&pair, 0, sizeof(pair));
+    r_native_frame_crop_slot_mask = 0U;
+    CHECK(frame_crop_victim(&pair, 3, 10, 0) == 0U);
+    r_native_frame_crop_slot_mask = 1U;
+    return 0;
+}
+
+static int check_world_texture_pressure(void)
+{
+    const texture_t door = { "door" }, wall = { "wall" };
+    const GrTexInfo info = {5, 2, 3, 10, NULL};
+    r_native_frame_texture_t *entries = r_native_frame_textures;
+    unsigned drains = overwrite_drains;
+
+    memset(entries, 0, sizeof(r_native_frame_textures));
+    r_framecount = 100;
+    r_native_frame_arena_generation = 7U;
+    r_native_frame_texture_count = 4;
+    r_native_frame_bound_texture = 13;
+    available_bytes = 12128U;
+    entries[0] = (r_native_frame_texture_t){&wall, 0, 0, 64, 64, 12,
+        GR_NULL_MIPMAP_HANDLE, 92, R_NATIVE_FULLBRIGHT_ABSENT, 0};
+    entries[1] = entries[0];
+    entries[1].mipmap = 13;
+    entries[1].last_request_frame = 10;
+    entries[2] = entries[0];
+    entries[2].mipmap = 14;
+    entries[2].last_request_frame = 93;
+    entries[3] = entries[1];
+    entries[3].mipmap = 15;
+    entries[3].fullbright_mipmap = 16;
+
+    r_native_frame_texture_handles_used = RNB_MAX_TEXTURES;
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == GR_NULL_MIPMAP_HANDLE);
+    CHECK(!freed_textures && overwrite_drains == drains);
+    r_native_frame_texture_handles_used = 20;
+    idle_wait_failures = 1;
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == GR_NULL_MIPMAP_HANDLE);
+    CHECK(!freed_textures && !retry_allocations && overwrite_drains == drains + 1U);
+    CHECK(r_native_frame_texture_count == 4 && r_native_frame_bound_texture == 13);
+
+    reject_texture_free = 1;
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == GR_NULL_MIPMAP_HANDLE);
+    CHECK(texture_device_error && r_native_frame_idle_failed && !freed_textures &&
+            overwrite_drains == drains + 2U);
+    CHECK(r_native_frame_texture_count == 4 && r_native_frame_bound_texture == 13);
+
+    reject_texture_free = texture_device_error = r_native_frame_idle_failed = 0;
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == 50);
+    CHECK(freed_textures == 2 && freed_handles[0] == 13 && freed_handles[1] == 12);
+    CHECK(retry_allocations == 2 && overwrite_drains == drains + 3U);
+    CHECK(r_native_frame_arena_generation == 7U && r_native_frame_texture_count == 2);
+    CHECK(r_native_frame_bound_texture == GR_NULL_MIPMAP_HANDLE &&
+            entries[2].mipmap == 14 && entries[3].fullbright_mipmap == 16);
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == GR_NULL_MIPMAP_HANDLE);
+    CHECK(overwrite_drains == drains + 3U && retry_allocations == 2);
+
+    r_native_frame_tmu_bytes[GR_TMU0] = 2U << 20;
+    freed_textures = retry_allocations = 0;
+    entries[0] = entries[2];
+    entries[0].mipmap = 17;
+    entries[0].last_request_frame = r_framecount - 1;
+    entries[1] = entries[0];
+    entries[1].mipmap = 18;
+    entries[1].last_request_frame = r_framecount;
+    r_native_frame_texture_count = 4;
+    CHECK(frame_world_texture_retry(&door, 64, 64, 1, &info) == 50);
+    CHECK(freed_textures == 2 && freed_handles[0] == 14 && freed_handles[1] == 17);
+    CHECK(retry_allocations == 2 && overwrite_drains == drains + 4U);
+    CHECK(entries[1].mipmap == 18 && entries[3].fullbright_mipmap == 16);
+    return 0;
+}
+
+static int check_pressure_donor_phase(void)
+{
+    const texture_t brick = { "brick" };
+    r_native_frame_texture_t *entries = r_native_frame_textures;
+    unsigned drains = overwrite_drains;
+    int drained = 0;
+
+    r_native_frame_tmu_bytes[GR_TMU0] = 2U << 20;
+    memset(entries, 0, sizeof(r_native_frame_textures));
+    r_native_frame_texture_count = 3;
+    freed_textures = 0;
+    r_native_frame_alias_skin_count = 0;
+    entries[0] = (r_native_frame_texture_t){&brick, 0, 0, 128, 256, 21,
+        GR_NULL_MIPMAP_HANDLE, r_framecount - 1, R_NATIVE_FULLBRIGHT_ABSENT, 0};
+    entries[1] = entries[0];
+    entries[1].mipmap = 22;
+    entries[1].last_request_frame = r_framecount;
+    entries[2] = entries[0];
+    entries[2].mipmap = 23;
+    entries[2].fullbright_mipmap = 24;
+    r_native_frame_bound_texture = 22;
+
+    CHECK(!frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_ALIAS_SKIN,
+                0, 65536U, &drained));
+    idle_wait_failures = 1;
+    CHECK(!frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_WORLD_FULLBRIGHT,
+                1, 65536U, &drained));
+    CHECK(!freed_textures && !drained && r_native_frame_texture_count == 3);
+    CHECK(frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_WORLD_FULLBRIGHT,
+                1, 65536U, &drained));
+    CHECK(freed_textures == 1 && freed_handles[0] == 21 && drained);
+    CHECK(!frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_OVERLAY,
+                0, 65536U, &drained));
+
+    r_native_frame_world_pending_present = 1;
+    CHECK(frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_ALIAS_SKIN,
+                0, 65536U, &drained));
+    CHECK(freed_textures == 2 && freed_handles[1] == 22 &&
+            overwrite_drains == drains + 2U);
+    CHECK(r_native_frame_bound_texture == GR_NULL_MIPMAP_HANDLE);
+    CHECK(!frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_OVERLAY,
+                0, 65536U, &drained));
+    CHECK(r_native_frame_texture_count == 1 && entries[2].fullbright_mipmap == 24);
+    r_native_frame_crop_stream[0][0].slots[0] = (r_native_frame_crop_slot_t){.texture = &brick, .mipmap = 30};
+    r_native_frame_crop_stream[0][0].slots[1] = (r_native_frame_crop_slot_t){.texture = &brick, .mipmap = 31,
+        .last_request_frame = (uint32_t)r_framecount};
+    r_native_frame_crop_stream[0][1].slots[0] = (r_native_frame_crop_slot_t){.texture = &brick, .mipmap = 32};
+    r_native_frame_crop_stream[0][0].recent = 1;
+    r_native_frame_crop_stream[0][0].recent_was_hit = 1;
+    r_native_frame_bound_texture = 31;
+    freed_textures = 0;
+    drained = 0;
+    idle_wait_failures = 1;
+    CHECK(!frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_OVERLAY,
+                0, 16384U, &drained));
+    CHECK(!freed_textures && !drained &&
+            r_native_frame_crop_stream[0][0].slots[1].texture == &brick &&
+            r_native_frame_crop_stream[0][0].recent_was_hit);
+    drained = 1;
+    CHECK(frame_texture_pressure_evict_world(R_NATIVE_TEXTURE_CLASS_OVERLAY,
+                0, 16384U, &drained));
+    CHECK(freed_textures == 1 && freed_handles[0] == 31 &&
+            overwrite_drains == drains + 3U);
+    CHECK(r_native_frame_crop_stream[0][0].slots[0].texture &&
+            !r_native_frame_crop_stream[0][0].slots[1].texture &&
+            !r_native_frame_crop_stream[0][0].slots[1].last_request_frame &&
+            !r_native_frame_crop_stream[0][0].recent_was_hit &&
+            r_native_frame_crop_stream[0][0].recent == 0 &&
+            r_native_frame_crop_stream[0][1].slots[0].texture);
+    CHECK(r_native_frame_bound_texture == GR_NULL_MIPMAP_HANDLE);
+    r_native_frame_world_pending_present = 0;
+    return 0;
+}
+
 int main(void)
 {
     byte original[16], relocated[16], palette[768];
@@ -948,7 +1277,10 @@ int main(void)
 
     if (check_skin_retry() || check_shared_spans() || check_world_eviction() ||
             check_lightmap_tail_reuse() || check_world_tail_recycle() ||
-            check_viewmodel_span_recovery()) return 1;
+            check_viewmodel_span_recovery() || check_world_texture_pressure() ||
+            check_crop_victim() ||
+            check_owned_alias_reservation(0) || check_owned_alias_reservation(1) ||
+            check_pressure_donor_phase()) return 1;
     printf("ALIAS_CACHE_PASS CHECKS=%u\n", checks);
     return 0;
 }

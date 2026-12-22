@@ -282,11 +282,13 @@ int main(void)
     RNB_RasterTraceSet(observe, &observed);
     RNB_DrawTriangle(&v[0],&v[0],&v[0]); assert(!observed);
 
-    /* The fused base+lightmap pair must reproduce the two-single-call FIFO
-     * stream word for word: build 1, unchanged state switch, build 2 with the
-     * same shadow dedup, then one reserve and one packet write. */
+    /* The fused base+lightmap pair reproduces the two-single-call FIFO stream
+     * word for word when the halves describe different geometry: build 1,
+     * unchanged state switch, build 2 with the same shadow dedup, then one
+     * reserve and one packet write. */
     {
         uint32_t single_offsets[128], single_words[128], single_count;
+        uint32_t single_registers[256];
         /* The flat-particle check above leaves oow at zero; restore the
          * textured reference triangle this block compares against. */
         v[0] = make(8.5f,8.5f); v[1] = make(40.5f,8.5f); v[2] = make(8.5f,40.5f);
@@ -325,27 +327,50 @@ int main(void)
         assert(!memcmp(offsets, single_offsets, single_count * 4));
         assert(!memcmp(words, single_words, single_count * 4));
 
-        /* First pair after reset: the full-state first half plus the second
-         * half exceeds the transport limit, so it falls back to two bursts
-         * with two reservation reads and the same final register history as
-         * two singles from the same reset state. */
+        /* Production lightmap shape: the halves share screen geometry and
+         * every vertex field except the texture coordinates. The fused pair
+         * skips the XY and shared-input plane writes half one already made,
+         * so the stream is shorter but the final register state and both
+         * traces match the two-single-call sequence. */
+        {
+            rnb_vertex_t paired[3];
+            paired[0] = v[0]; paired[1] = v[1]; paired[2] = v[2];
+            paired[0].tmuvtx[0].sow = 3.5f; paired[0].tmuvtx[0].tow = 7.25f;
+            paired[1].tmuvtx[0].sow = 8.5f; paired[1].tmuvtx[0].tow = 2.5f;
+            paired[2].tmuvtx[0].sow = 1.5f; paired[2].tmuvtx[0].tow = 9.75f;
+            reset(); pipeline();
+            RNB_DrawTriangle(&v[0],&v[1],&v[2]);
+            RNB_DrawTriangle(&paired[0],&paired[1],&paired[2]);
+            single_count = count;
+            assert(single_count <= 128);
+            memcpy(single_registers, registers, sizeof(single_registers));
+            reset(); pipeline();
+            /* No trace observer here: the first half's recorded S/T planes no
+             * longer match the register file once the second half overwrites
+             * them, and the observer oracle compares records to registers. */
+            RNB_DrawTrianglePaired(&v[0],&v[1],&v[2], 0, NULL,
+                                   &paired[0],&paired[1],&paired[2]);
+            assert(!device.error && reads == 1);
+            assert(count < single_count);
+            assert(!memcmp(registers, single_registers, sizeof(single_registers)));
+        }
+
+        /* Identical halves: the second half adds only the command word. */
         reset(); pipeline();
         RNB_RasterTraceSet(observe, &observed);
         RNB_DrawTriangle(&v[0],&v[1],&v[2]);
         RNB_DrawTriangle(&v[0],&v[1],&v[2]);
         single_count = count;
         assert(single_count <= 128);
-        memcpy(single_offsets, offsets, single_count * 4);
-        memcpy(single_words, words, single_count * 4);
+        memcpy(single_registers, registers, sizeof(single_registers));
         reset(); pipeline();
         observed = 0;
         RNB_RasterTraceSet(observe, &observed);
         RNB_DrawTrianglePaired(&v[0],&v[1],&v[2], 0, NULL,
                                &v[0],&v[1],&v[2]);
-        assert(!device.error && observed == 2 && reads == 2);
-        assert(count == single_count);
-        assert(!memcmp(offsets, single_offsets, single_count * 4));
-        assert(!memcmp(words, single_words, single_count * 4));
+        assert(!device.error && observed == 2 && reads == 1);
+        assert(count < single_count);
+        assert(!memcmp(registers, single_registers, sizeof(single_registers)));
 
         /* FIFO exhaustion across the pair times out once, with no writes. */
         reset(); pipeline(); empty_reads = 8;
@@ -373,6 +398,30 @@ int main(void)
         }
         RNB_RasterTraceSet(NULL, &observed);
     }
-    puts("Owned raster host PASS: 1000 fractional planes, six permutations, shared W, flat/texture state, FIFO credits/timeouts, every before/after-effect IO fault, clear and quarantine");
+    {
+        float fog[64]; uint32_t expected[32];
+        for (i = 0; i < 64U; ++i) fog[i] = (float)i / 63.0f;
+        assert(NQ_FogPackTable(fog, expected) == NQ_FOG_OK);
+        reset(); pipeline();
+        RNB_FogMode(RNB_FOG_TABLE); RNB_FogColor(0x123456U); RNB_FogTable(fog);
+        RNB_DrawTriangle(&v[0],&v[1],&v[2]);
+        assert(value(0x108) == 1U && value(0x12c) == 0x123456U);
+        for (i = 0; i < 32U; ++i) assert(value(0x160U + i * 4U) == expected[i]);
+        /* A 2D primitive writes fogMode=0 directly and invalidates the
+         * triangle-state cache; the next 3D draw must restore fog. */
+        RNB_Clear(0,0,0);
+        RNB_DrawTriangle(&v[0],&v[1],&v[2]);
+        assert(value(0x108) == 1U);
+        RNB_FogMode(RNB_FOG_DISABLE);
+        RNB_DrawTriangle(&v[0],&v[1],&v[2]);
+        assert(value(0x108) == 0U);
+        reset(); pipeline();
+        RNB_FogMode(7); assert(device.error == NQ_SST_UNSUPPORTED);
+        reset(); pipeline();
+        RNB_FogColor(0x1000000U); assert(device.error == NQ_SST_INVALID);
+        reset(); pipeline();
+        RNB_FogTable(0); assert(device.error == NQ_SST_INVALID);
+    }
+    puts("Owned raster host PASS: 1000 fractional planes, six permutations, shared W, flat/texture state, fog mode/table/color, FIFO credits/timeouts, every before/after-effect IO fault, clear and quarantine");
     return 0;
 }

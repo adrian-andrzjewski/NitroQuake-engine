@@ -162,6 +162,22 @@ nq_sst_result_t NQ_SST_BlendRect(nq_sst_device_t *device, uint32_t left, uint32_
  */
 nq_sst_result_t NQ_SST_SetCLUT(nq_sst_device_t *device, const uint32_t rgb[33]);
 
+/* Set the fog color constant (RGB24) in MODE_READY. Fog enable/mode is chosen
+ * by the triangle state; this primitive only installs the color. Failure
+ * retains FAULT/ownership and invalidates depth readiness.
+ */
+nq_sst_result_t NQ_SST_SetFogColor(nq_sst_device_t *device, uint32_t rgb);
+
+/* Upload the 32-word SST-1 fog table in MODE_READY. Each word carries two
+ * 16-bit entries (blend high byte, sub-bucket delta low byte), matching the
+ * register layout the emulator expands. The complete caller-owned array is
+ * snapshotted before IO. Preserves depth readiness, draw target and raster
+ * state on success; failure retains FAULT/ownership and invalidates depth
+ * readiness. No fog-quality or display-output acceptance is implied.
+ */
+nq_sst_result_t NQ_SST_SetFogTable(nq_sst_device_t *device,
+    const uint32_t words[32]);
+
 /* Screen-space 12.4 coordinates, 0..640*16 and 0..480*16. No clipping of
  * arbitrary offscreen input or perspective setup is implied by this primitive.
  */

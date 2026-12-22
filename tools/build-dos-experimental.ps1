@@ -1232,9 +1232,10 @@ else {
     }
     if ($Instrumentation -and $Native3dfxEngine -and $OwnedSst1) {
         # Native engine units use the isolated freestanding flags above rather
-        # than the game's PROFILE486 flags. Keep the raster's detailed timing
-        # scopes active in the profiling executable only.
+        # than the game's PROFILE486 flags. Enable the raster and upload
+        # timing scopes in the profiling executable only.
         $cSourceExtraFlags['r_native_sst_raster.c'] = @('-DPROFILE486')
+        $cSourceExtraFlags['r_native_sst_resources.c'] = @('-DPROFILE486')
     }
     $glideLinkInputs = if ($Native3dfxEngine -and -not $OwnedSst1) { @($glideLibrary) } else { @() }
     $linkFingerprintFlags = @($optimizationLevel, $marchFlag, $mtuneFlag, '-s', '<objects>') + $glideLinkInputs + @('-lm', "-Wl,-Map=$linkMap", '-o', $executable)

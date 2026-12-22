@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from native_host_test_compiler import select_host_compiler
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +26,7 @@ def main():
     parser.add_argument('--host-compiler', type=Path)
     args = parser.parse_args()
     compiler, _ = select_host_compiler(module('djgpp-assembler-tool'), args.host_compiler)
-    production = (ROOT / 'src/renderer/r_native_frame.c').read_text(encoding='utf-8')
+    production = production_source(ROOT)
     bsp_limits = (ROOT / 'src/bspfile.h').read_text(encoding='utf-8')
     model = (ROOT / 'src/model.h').read_text(encoding='utf-8')
     renderer = (ROOT / 'src/renderer/r_local.h').read_text(encoding='utf-8')

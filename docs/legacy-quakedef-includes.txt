@@ -1,2 +1,9 @@
 # The opt-in native Glide frame adapter still uses the engine compatibility umbrella.
 src/renderer/r_native_frame.c
+src/renderer/r_native_fog.c
+src/renderer/r_native_entity.c
+src/renderer/r_native_overlay.c
+src/renderer/r_native_pipeline.c
+src/renderer/r_native_raster_trace.c
+src/renderer/r_native_texture_cache.c
+src/renderer/r_native_tmu0_sampler.c

@@ -575,7 +575,12 @@ static char *bench486_profile_node_names[BENCH486_PROFILE_NODE_COUNT] =
 	"native-brush-entities",
 	"native-face-setup",
 	"native-triangle-upload",
-	"native-texture-convert"
+	"native-texture-convert",
+	"native-crop-convert",
+	"native-crop-drain",
+	"native-crop-upload",
+	"native-tmu-pack",
+	"native-tmu-transfer"
 };
 #endif
 
@@ -1317,7 +1322,7 @@ void Bench486ProfileEnter (int node)
 				(node == BENCH486_PROFILE_SETUP || node == BENCH486_PROFILE_VISIBILITY ||
 				node == BENCH486_PROFILE_EDGE_DRAWING || node == BENCH486_PROFILE_WORLD_BSP ||
 				(node >= BENCH486_PROFILE_NATIVE_BSP_COLLECT &&
-				 node <= BENCH486_PROFILE_NATIVE_TEXTURE_CONVERT) ||
+				 node <= BENCH486_PROFILE_NATIVE_TMU_TRANSFER) ||
 				node == BENCH486_PROFILE_EDGE_SCAN || node == BENCH486_PROFILE_SURFACES ||
 				node == BENCH486_PROFILE_SURFACE_CACHE ||
 				(node >= BENCH486_PROFILE_TEXTURE_SPANS && node <= BENCH486_PROFILE_ALIAS_TRANSFORM) ||

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 
 from native_host_test_compiler import select_host_compiler
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,13 +127,14 @@ def load(name):
 
 def build(compiler_path):
     compiler, _ = select_host_compiler(load('djgpp-assembler-tool'), compiler_path)
-    production = (ROOT / 'src/renderer/r_native_frame.c').read_text(encoding='utf-8')
+    production = production_source(ROOT)
     extract = load('test-native-texture-oracle').function
     point, = re.findall(r'typedef struct \{[^{}]+\} frame_masked_vertex_t;', production)
     helpers = [extract(production, symbol, result) for symbol, result in (
         ('frame_masked_clip', 'unsigned'), ('frame_masked_vertex', 'void'),
         ('frame_masked_light_cells', 'unsigned'))]
-    masked_pipeline, = re.findall(r'^#define R_NATIVE_MASKED_LIGHT_PIPELINE .*$', production, re.M)
+    pipeline_header = (ROOT / 'src/renderer/r_native_pipeline.h').read_text(encoding='utf-8')
+    masked_pipeline, = re.findall(r'^#define R_NATIVE_MASKED_LIGHT_PIPELINE .*$', pipeline_header, re.M)
     state = [extract(production, name, 'void') for name in
              ('frame_use_masked_light_pipeline', 'frame_finish_masked_light_run')]
     output = ROOT / 'out'

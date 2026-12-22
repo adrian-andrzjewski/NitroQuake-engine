@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +27,7 @@ def main():
     spec.loader.exec_module(module)
     compiler = module.host_compiler(args.host_compiler)
     frame = ROOT / 'src/renderer/r_native_frame.c'
-    statements = re.findall(r'(?ms)^    opaque_lightmap_base =.*?;', frame.read_text(encoding='utf-8'))
+    statements = re.findall(r'(?ms)^    opaque_lightmap_base =.*?;', production_source(ROOT))
     if len(statements) != 1:
         raise ValueError('Expected exactly one actual frame opaque-base assignment')
     work = Path(tempfile.mkdtemp(prefix='native-opaque-depth-policy-', dir=ROOT / 'out'))

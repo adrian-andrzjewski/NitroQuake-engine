@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,11 +27,10 @@ def main():
         compiler_command.append('cc')
     output = Path(tempfile.mkdtemp(prefix='native-lightmap-input-', dir=ROOT / 'out'))
     source = ROOT / 'src/renderer/r_native_frame.c'
-    # NB-16: light-input/trace functions moved to their own TU; accept the
-    # exported (non-static) definitions there as well as frame.c statics.
+    # NB-16: light-input/trace functions moved to their own TU; the aggregate
+    # source covers every frame-frontend TU, including raster trace.
     trace_source = ROOT / 'src/renderer/r_native_raster_trace.c'
-    texts = [source.read_text(encoding='utf-8'),
-             trace_source.read_text(encoding='utf-8')]
+    texts = [production_source(ROOT)]
     functions = []
     for name in ('frame_span', 'frame_member_index', 'frame_light_input_record_from', 'frame_light_input_record', 'frame_world_lightmap_begin',
                  'frame_brush_lightmap_trace',

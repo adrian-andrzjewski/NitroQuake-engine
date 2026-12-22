@@ -65,6 +65,8 @@
 #define GR_REFRESH_60Hz RNB_REFRESH_60Hz
 #define GR_RESOLUTION_640x480 RNB_RESOLUTION_640x480
 #define GR_SSTTYPE_VOODOO RNB_SSTTYPE_VOODOO
+#define GR_FOG_DISABLE RNB_FOG_DISABLE
+#define GR_FOG_WITH_TABLE_ON RNB_FOG_TABLE
 #define GR_HINT_ALLOW_MIPMAP_DITHER RNB_HINT_ALLOW_MIPMAP_DITHER
 #define GR_STWHINT_ST_DIFF_TMU1 RNB_STWHINT_ST_DIFF_TMU1
 #define GR_TEXFMT_AP_88 RNB_TEXFMT_AP_88
@@ -100,6 +102,9 @@
 #define grDepthMask RNB_DepthWrite
 #define grDrawTriangle RNB_DrawTriangle
 #define grDrawTrianglePaired RNB_DrawTrianglePaired
+#define grFogColorValue RNB_FogColor
+#define grFogMode RNB_FogMode
+#define grFogTable RNB_FogTable
 #define grGammaCorrectionValue RNB_Gamma
 #define grGlideInit RNB_Init
 #define grGlideShutdown RNB_Shutdown
@@ -149,6 +154,6 @@
 #define GuTexPalette rnb_palette_t
 #define guTexSource RNB_ManagedTextureSource
 /* Namespace boundary for the frontend's synthetic raw-address handles.
- * Actual managed capacity remains RNB_MAX_TEXTURES; IDs carry a generation. */
+ * The managed table holds RNB_MAX_TEXTURES live textures; IDs carry a slot version. */
 #define MAX_MIPMAPS_PER_SST RNB_RAW_HANDLE_BASE
 #endif

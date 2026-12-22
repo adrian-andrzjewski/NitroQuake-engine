@@ -17,10 +17,15 @@ typedef struct { int index; } mspriteframe_t;
 #define R_NATIVE_OVERLAY_FONT_BYTES \
     (R_NATIVE_OVERLAY_FONT_SIDE * R_NATIVE_OVERLAY_FONT_SIDE * sizeof(uint16_t))
 #define R_NATIVE_OVERLAY_TEXTURE_SIDE 256U
+#define R_NATIVE_OVERLAY_TILE_WIDTH 256U
+#define R_NATIVE_OVERLAY_TILE_HEIGHT 32U
 #define R_NATIVE_OVERLAY_SCRATCH_COUNT 9U
+#define R_NATIVE_OVERLAY_SCRATCH_ASPECTS 4U
+#define R_NATIVE_OVERLAY_SCRATCH_SLOTS \
+    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_ASPECTS)
 #define R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT 2U
 #define R_NATIVE_OVERLAY_SCRATCH_ENTRIES \
-    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
+    (R_NATIVE_OVERLAY_SCRATCH_SLOTS * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
 #define R_NATIVE_FADE_MASK_SIDE 128U
 #define R_NATIVE_OVERLAY_DROP_GLYPH 0
 #define R_NATIVE_OVERLAY_DROP_PICTURE 1
@@ -42,6 +47,9 @@ typedef struct { int index; } mspriteframe_t;
 #define GR_LOD_64 11
 #define GR_LOD_256 17
 #define GR_ASPECT_1x1 8
+#define GR_ASPECT_2x1 9
+#define GR_ASPECT_4x1 10
+#define GR_ASPECT_8x1 11
 #define GR_TEXTURECLAMP_CLAMP 9
 #define GR_TEXTUREFILTER_POINT_SAMPLED 10
 #define FXFALSE 0
@@ -54,6 +62,16 @@ typedef struct {
     float x, y, r, g, b, a, oow, ooz;
     GrTmuvtx tmuvtx[2];
 } GrVertex;
+
+typedef int GrAspectRatio_t;
+
+typedef struct {
+    uint32_t long_side;
+    uint32_t width, height;
+    uint32_t slot;
+    GrLOD_t lod;
+    GrAspectRatio_t aspect;
+} r_native_overlay_texture_plan_t;
 
 static struct {
     int width, height;
@@ -68,7 +86,7 @@ static uint32_t r_native_frame_overlay_scratch_generation[
 static uint8_t r_native_frame_overlay_scratch_used[
     R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
 static const mspriteframe_t *r_native_frame_scratch_sprite[
-    R_NATIVE_OVERLAY_SCRATCH_COUNT];
+    R_NATIVE_OVERLAY_SCRATCH_SLOTS];
 static uint32_t r_native_frame_sprite_uploads;
 static GrMipMapId_t r_native_frame_overlay_font = GR_NULL_MIPMAP_HANDLE;
 static int r_native_frame_overlay_font_used;
@@ -82,6 +100,9 @@ static uint32_t r_native_frame_arena_generation;
 static const byte *r_native_frame_overlay_palette_source;
 static uint32_t r_native_frame_overlay_palette_hash;
 static int r_native_frame_overlay_palette_hash_valid;
+static uint16_t frame_overlay_lut[2][256];
+static uint32_t frame_overlay_lut_hash[2];
+static int frame_overlay_lut_valid[2];
 static uint32_t r_native_frame_overlay_scale_x_fixed;
 static uint32_t r_native_frame_overlay_scale_y_fixed;
 static GrMipMapId_t r_native_frame_bound_texture;
@@ -104,6 +125,20 @@ static unsigned downloads;
 static unsigned idles;
 static unsigned texture_binds;
 static unsigned arena_reset_attempts;
+static uint64_t frame_overlay_reserved_slots[2];
+static unsigned pressure_reclaims;
+static int reclaim_on_failure;
+static int reject_texture_free;
+static GrMipMapId_t last_freed;
+static int frame_overlay_evict_scratch(int *drained);
+static int RNB_TextureFree(GrMipMapId_t handle)
+{
+    if (reject_texture_free) return 0;
+    last_freed = handle;
+    ++pressure_reclaims;
+    return 1;
+}
+
 static GrMipMapId_t next_handle = 40U;
 static int last_allocation_tmu;
 static int last_allocation_lod_mask;
@@ -157,7 +192,15 @@ static GrMipMapId_t frame_texture_allocate(int class_id, int tmu,
         int lod0, int lod1, int aspect, int clamp_s, int clamp_t,
         int min_filter, int mag_filter, float lod_bias, int even_odd)
 {
+    GrMipMapId_t handle;
+    int drained = 0;
     (void)class_id;
+    handle = guTexAllocateMemory(tmu, lod_mask, width, height, format,
+            mipmap_mode, (GrLOD_t)lod0, (GrLOD_t)lod1, aspect, clamp_s,
+            clamp_t, min_filter, mag_filter, lod_bias, even_odd);
+    if (handle != GR_NULL_MIPMAP_HANDLE || !reclaim_on_failure ||
+            !frame_overlay_evict_scratch(&drained))
+        return handle;
     return guTexAllocateMemory(tmu, lod_mask, width, height, format,
             mipmap_mode, (GrLOD_t)lod0, (GrLOD_t)lod1, aspect, clamp_s,
             clamp_t, min_filter, mag_filter, lod_bias, even_odd);
@@ -395,6 +438,13 @@ static int test_staging_and_cache(void)
     return 1;
 }
 
+static int scratch64(GrTextureFormat_t format, GrMipMapId_t *mipmap)
+{
+    r_native_overlay_texture_plan_t plan;
+    if (!frame_overlay_texture_plan(64U, 64U, &plan)) return 0;
+    return frame_overlay_scratch_texture(&plan, format, mipmap);
+}
+
 static int test_indexed_picture_formats(void)
 {
     byte pixels[3] = {0U, 1U, 2U};
@@ -432,28 +482,23 @@ static int test_indexed_picture_formats(void)
     CHECK(r_native_frame_overlay_pixels[2] == 0xfdffU);
     CHECK(r_native_frame_overlay_pixels[3] == 0U);
 
-    CHECK(frame_overlay_scratch_texture(64U, 6U, GR_LOD_64,
-                GR_TEXFMT_RGB_565, &rgb565));
+    CHECK(scratch64(GR_TEXFMT_RGB_565, &rgb565));
     CHECK(last_allocation_format == GR_TEXFMT_RGB_565);
-    CHECK(frame_overlay_scratch_texture(64U, 6U, GR_LOD_64,
-                GR_TEXFMT_RGB_565, &repeated));
+    CHECK(scratch64(GR_TEXFMT_RGB_565, &repeated));
     CHECK(repeated == rgb565);
     CHECK(allocations == 1U);
-    CHECK(frame_overlay_scratch_texture(64U, 6U, GR_LOD_64,
-                GR_TEXFMT_ARGB_1555, &argb1555));
+    CHECK(scratch64(GR_TEXFMT_ARGB_1555, &argb1555));
     CHECK(last_allocation_format == GR_TEXFMT_ARGB_1555);
     CHECK(argb1555 != rgb565);
     CHECK(allocations == 2U);
 
     r_native_frame_arena_generation = 2U;
-    CHECK(frame_overlay_scratch_texture(64U, 6U, GR_LOD_64,
-                GR_TEXFMT_RGB_565, &repeated));
+    CHECK(scratch64(GR_TEXFMT_RGB_565, &repeated));
     CHECK(repeated != rgb565);
-    CHECK(r_native_frame_overlay_scratch_generation[15U] == 2U);
-    CHECK(frame_overlay_scratch_texture(64U, 6U, GR_LOD_64,
-                GR_TEXFMT_ARGB_1555, &repeated));
+    CHECK(r_native_frame_overlay_scratch_generation[60U] == 2U);
+    CHECK(scratch64(GR_TEXFMT_ARGB_1555, &repeated));
     CHECK(repeated != argb1555);
-    CHECK(r_native_frame_overlay_scratch_generation[6U] == 2U);
+    CHECK(r_native_frame_overlay_scratch_generation[24U] == 2U);
     CHECK(allocations == 4U);
     return 1;
 }
@@ -633,12 +678,68 @@ static int test_quarantined_submission(void)
     return 1;
 }
 
+static int test_overlay_scratch_reclamation(void)
+{
+    const mspriteframe_t sprite = {0};
+    r_native_overlay_texture_plan_t large, small;
+    GrMipMapId_t handle;
+    unsigned before;
+    int drained = 0;
+    uint32_t other_format;
+    clear_fixture_state();
+    CHECK(frame_overlay_texture_plan(256, 1, &large));
+    CHECK(large.width == 256 && large.height == 32 && large.aspect == GR_ASPECT_8x1);
+    CHECK(frame_overlay_texture_plan(64, 4, &small));
+    CHECK(small.width == 64 && small.height == 8 && small.aspect == GR_ASPECT_8x1);
+    CHECK(frame_overlay_texture_plan(256, 256, &large));
+    CHECK(frame_overlay_texture_plan(32, 32, &small));
+    other_format = large.slot + R_NATIVE_OVERLAY_SCRATCH_SLOTS;
+    CHECK(frame_overlay_scratch_texture(&large, GR_TEXFMT_ARGB_1555, &handle));
+    r_native_frame_scratch_sprite[large.slot] = &sprite;
+    CHECK(frame_overlay_scratch_texture(&large, GR_TEXFMT_RGB_565, &handle));
+    r_native_frame_bound_texture = handle;
+    fail_next_allocation = reclaim_on_failure = 1;
+    CHECK(frame_overlay_reserve_slots(((uint64_t)1 << large.slot) |
+            ((uint64_t)1 << small.slot), GR_TEXFMT_ARGB_1555));
+    reclaim_on_failure = 0;
+    CHECK(last_freed == handle && !r_native_frame_bound_texture);
+    CHECK(!r_native_frame_overlay_scratch[other_format] &&
+            r_native_frame_scratch_sprite[large.slot] == &sprite);
+    CHECK(!frame_overlay_reserved_slots[0] && idles == 1 && arena_reset_attempts == 0);
+    fail_next_allocation = 1;
+    CHECK(!frame_overlay_reserve_slots((uint64_t)1 << 16, GR_TEXFMT_ARGB_1555));
+    CHECK(!frame_overlay_reserved_slots[0]);
+
+    before = pressure_reclaims;
+    r_native_frame_idle_failed = 1;
+    CHECK(!frame_overlay_evict_scratch(&drained) && pressure_reclaims == before);
+    r_native_frame_idle_failed = 0;
+    reject_texture_free = 1;
+    CHECK(!frame_overlay_evict_scratch(&drained) && pressure_reclaims == before);
+    CHECK(r_native_frame_idle_failed && r_native_frame_scratch_sprite[large.slot] == &sprite);
+    reject_texture_free = r_native_frame_idle_failed = 0;
+    CHECK(frame_overlay_evict_scratch(&drained));
+    CHECK(!r_native_frame_scratch_sprite[large.slot] &&
+            !r_native_frame_overlay_scratch_generation[large.slot] &&
+            !r_native_frame_overlay_scratch_used[large.slot]);
+    before = downloads;
+    {
+        static byte pixels[256U * 256U];
+        static byte palette[768];
+        CHECK(frame_overlay_picture_texture(pixels, 256, 0, 0, 256, 256,
+                palette, 255, NULL, &sprite, &handle));
+    }
+    CHECK(downloads == before + 1U);
+    return 1;
+}
+
 int main(void)
 {
     if (!test_staging_and_cache() || !test_indexed_picture_formats() ||
         !test_sprite_scratch_contents() ||
         !test_clipped_glyph_uvs() ||
-        !test_overlay_allocation_failures() || !test_quarantined_submission())
+        !test_overlay_allocation_failures() || !test_quarantined_submission() ||
+        !test_overlay_scratch_reclamation())
         return 1;
     printf("FONT_OVERLAY_PASS CHECKS=%u\n", checks);
     return 0;

@@ -58,6 +58,8 @@ enum { RNB_COMBINE_LOCAL_NONE, RNB_COMBINE_LOCAL_ITERATED };
 enum { RNB_COMBINE_OTHER_NONE, RNB_COMBINE_OTHER_TEXTURE };
 enum { RNB_TEXTURECOMBINE_DECAL, RNB_TEXTURECOMBINE_OTHER };
 enum { RNB_MIPMAP_DISABLE, RNB_MIPMAP_NEAREST, RNB_MIPMAP_NEAREST_DITHER };
+#define RNB_FOG_ENTRIES 64
+enum { RNB_FOG_DISABLE, RNB_FOG_TABLE };
 enum { RNB_TEXTURECLAMP_WRAP, RNB_TEXTURECLAMP_CLAMP };
 enum { RNB_TEXTUREFILTER_POINT_SAMPLED, RNB_TEXTUREFILTER_BILINEAR };
 enum { RNB_CHROMAKEY_DISABLE, RNB_CHROMAKEY_ENABLE };
@@ -104,6 +106,11 @@ uint32_t RNB_ScreenHeight(void);
 uint32_t RNB_Status(void);
 rnb_bool_t RNB_IsBusy(void);
 void RNB_Gamma(float gamma);
+/* Fog state applies to subsequent 3D draws. The table is 64 blend factors in
+ * [0,1] indexed by the hardware's normalized W; the color is RGB24. */
+void RNB_FogMode(int mode);
+void RNB_FogColor(uint32_t rgb);
+void RNB_FogTable(const float table[RNB_FOG_ENTRIES]);
 void RNB_Clear(uint32_t rgb, uint32_t alpha, uint32_t depth);
 void RNB_Swap(int interval);
 void RNB_DrawTriangle(const rnb_vertex_t *a, const rnb_vertex_t *b, const rnb_vertex_t *c);
@@ -155,6 +162,7 @@ rnb_id_t RNB_TextureAllocate(int unit, uint32_t lod_mask, int width, int height,
     float lod_bias, int lod_blend);
 void RNB_ManagedTextureUpload(rnb_id_t id, const void *pixels, const void *ncc_table);
 const rnb_managed_texture_info_t *RNB_TextureInfo(rnb_id_t id);
+uint32_t RNB_TextureManagedCount(void);
 /* Byte address of a managed reservation; callers must not infer it from
  * RNB_TextureAvailable, whose free-list accounting is not a cursor. */
 rnb_bool_t RNB_TextureAddress(rnb_id_t id, uint32_t *address);

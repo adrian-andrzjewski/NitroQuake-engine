@@ -9,9 +9,12 @@
 
 #define GR_NULL_MIPMAP_HANDLE 0U
 #define R_NATIVE_OVERLAY_SCRATCH_COUNT 9U
+#define R_NATIVE_OVERLAY_SCRATCH_ASPECTS 4U
+#define R_NATIVE_OVERLAY_SCRATCH_SLOTS \
+    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_ASPECTS)
 #define R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT 2U
 #define R_NATIVE_OVERLAY_SCRATCH_ENTRIES \
-    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
+    (R_NATIVE_OVERLAY_SCRATCH_SLOTS * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
 #define R_NATIVE_TEXTURE_CACHE_ENTRIES 8U
 #define R_NATIVE_ALIAS_SKIN_CACHE_ENTRIES 4U
 #define R_NATIVE_ALIAS_GRADE_MAP_CACHE_ENTRIES 17U
@@ -60,7 +63,7 @@ static face_entry_t r_native_frame_faces[R_NATIVE_FACE_BATCH_CAPACITY];
 static GrMipMapId_t r_native_frame_overlay_scratch[R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
 static uint32_t r_native_frame_overlay_scratch_generation[R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
 static uint8_t r_native_frame_overlay_scratch_used[R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
-static const mspriteframe_t *r_native_frame_scratch_sprite[R_NATIVE_OVERLAY_SCRATCH_COUNT];
+static const mspriteframe_t *r_native_frame_scratch_sprite[R_NATIVE_OVERLAY_SCRATCH_SLOTS];
 static GrMipMapId_t r_native_frame_overlay_font;
 static int r_native_frame_overlay_font_used;
 static const uint8_t *r_native_frame_overlay_font_source;

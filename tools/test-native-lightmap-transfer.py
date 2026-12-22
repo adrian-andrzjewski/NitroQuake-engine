@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tools/tests/native/lightmap-transfer.c'
@@ -30,7 +31,7 @@ def main():
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
 
-    frame = FRAME.read_text(encoding='utf-8')
+    frame = production_source(ROOT)
     layout_header = HEADER.read_text(encoding='utf-8')
     layout_source = SOURCE.read_text(encoding='utf-8')
     bindings = (

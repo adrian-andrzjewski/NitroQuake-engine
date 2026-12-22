@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +31,7 @@ def main():
         module, args.host_compiler)
     output = Path(tempfile.mkdtemp(prefix='native-warp-borrows-', dir=ROOT / 'out'))
     frame = ROOT / 'src/renderer/r_native_frame.c'
-    text = frame.read_text(encoding='utf-8')
+    text = production_source(ROOT)
     functions = []
     for name in ('frame_warp_failure', 'R_NativeFrameWarpScreen'):
         matches = re.findall(r'(?ms)^(?:static int|static void|int) ' + name + r'\([^)]*\)\s*\n\{.*?^\}', text)

@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -20,14 +21,17 @@ FUNCTIONS = (
     'frame_gu_texture_source',
     'frame_overlay_palette_pixel',
     'frame_overlay_palette_pixel_rgb565',
+    'frame_overlay_palette_hash',
+    'frame_overlay_palette_lut',
     'frame_overlay_picture_format',
     'frame_overlay_build_tile',
-    'frame_overlay_palette_hash',
     'frame_overlay_note_drop',
     'frame_overlay_report_drops',
     'frame_overlay_cache_clear',
     'frame_overlay_lod',
-    'frame_overlay_texture_side',
+    'frame_overlay_texture_plan',
+    'frame_overlay_slot_plan',
+    'frame_overlay_evict_scratch',
     'frame_overlay_allocate_texture_format',
     'frame_overlay_allocate_texture',
     'frame_overlay_scratch_texture',
@@ -55,14 +59,13 @@ def sha(data):
 
 
 def production_functions():
-    # NB-16: overlay definitions moved to their own TU; search both texts
-    # and require exactly one definition across them.
-    texts = [SOURCE.read_text(encoding='utf-8'),
-             OVERLAY_SOURCE.read_text(encoding='utf-8')]
+    # NB-16: overlay definitions moved to their own TU; the aggregate source
+    # covers every frame-frontend TU, so require exactly one definition there.
+    texts = [production_source(ROOT)]
     functions = {}
     for name in FUNCTIONS:
         pattern = re.compile(
-            r'(?ms)^(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\s+)+'
+            r'(?ms)^(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_]*[\s*]+)+'
             + re.escape(name)
             + r'\s*\([^)]*\)\s*\n\{.*?^\}')
         matches = []
@@ -98,8 +101,11 @@ def main():
     fixture_text = FIXTURE.read_text(encoding='utf-8')
     if fixture_text.count(MARKER) != 1:
         raise ValueError('Expected one production-function insertion marker')
-    generated = fixture_text.replace(
-        MARKER, '\n\n'.join(functions[name] for name in FUNCTIONS))
+    generated = fixture_text.replace(MARKER, '\n\n'.join(
+        ('#define NQ_DOS_SST1 1\n' + functions[name] + '\n#undef NQ_DOS_SST1')
+        if name in ('frame_overlay_texture_plan', 'frame_overlay_reserve_slots')
+        else functions[name]
+        for name in FUNCTIONS))
 
     out = ROOT / 'out'
     out.mkdir(exist_ok=True)

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +85,7 @@ def function(text, name, return_type):
 
 def source_checks(source):
     checks = 0
-    require('static cvar_t r_native_texture_oracle = '
+    require('cvar_t r_native_texture_oracle = '
             '{"r_native_texture_oracle", "0"};' in source,
             'oracle cvar must default off')
     checks += 1
@@ -174,7 +175,7 @@ def source_checks(source):
             break
     require(retry is not None,
             'base allocation failure must keep its arena-reset recovery block')
-    require(upload.index('frame_world_texture_evict(required)') <
+    require(upload.index('frame_world_texture_retry(texture,') <
             upload.index('frame_texture_cache_reset(1, "texture-allocation-failed")'),
             'owned LRU eviction must be attempted before the arena reset')
     require(0 <= retry.find(reset_guard) <
@@ -393,7 +394,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host-compiler', type=Path)
     args = parser.parse_args()
-    source = SOURCE.read_text(encoding='utf-8')
+    source = production_source(ROOT)
     source_count = source_checks(source)
 
     helpers = '\n\n'.join((

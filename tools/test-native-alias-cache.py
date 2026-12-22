@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -92,20 +93,21 @@ def extract_function(texts):
     # NB-16: alias helpers moved to the entity TU (now exported); the
     # palette/pressure/lightmap-tail helpers stay in the frame TU.
     signature = re.compile(
-        r'(?m)^(?:static\s+)?(?:GrMipMapId_t|uint32_t|int|void)\s+'
+        r'(?m)^(?:static\s+)?(?:GrMipMapId_t|uint32_t|unsigned|int|void)\s+'
         r'(?:frame_alias_fullbright_cache_find|frame_alias_fullbright_rgb|'
         r'frame_alias_build_palette_map|frame_alias_can_use_paletted_mask|'
         r'frame_world_indexed_palette_select|frame_world_indexed_palette_prepare|'
         r'frame_alias_color_hash|frame_alias_recycle_slot|frame_alias_tail_claim|'
         r'frame_alias_pair_member|frame_alias_viewmodel_pair|'
         r'frame_texture_pressure_report|frame_lightmap_tail_block|'
-        r'frame_world_tail_recycle)'
+        r'frame_world_tail_recycle|frame_world_texture_evict|frame_world_texture_retry|'
+        r'frame_texture_pressure_evict_world|frame_world_crop_evict|frame_crop_victim)'
         r'\s*\([^;]*?\)\s*\{')
     matches = []
     for text in texts:
         matches.extend((text, m) for m in signature.finditer(text))
-    if len(matches) != 14:
-        raise ValueError('expected the production alias, palette, pressure, lightmap-tail and world-tail helpers')
+    if len(matches) != 19:
+        raise ValueError('expected the production alias, palette, pressure and texture eviction helpers')
     tail = []
     for text in texts:
         tail.extend((text, m) for m in re.finditer(
@@ -156,19 +158,19 @@ def main():
                 raise
             compiler_command = [zig, 'cc']
 
-    source_text = SOURCE.read_text(encoding='utf-8')
+    source_text = production_source(ROOT)
     entity_text = ENTITY_SOURCE.read_text(encoding='utf-8')
     alias_type = extract_alias_type(
         ENTITY_HEADER.read_text(encoding='utf-8'))
-    function = extract_function([source_text, entity_text])
+    function = extract_function([source_text])
     reservation = extract_reservation(entity_text, source_text)
     fixture_text = FIXTURE.read_text(encoding='utf-8')
     if fixture_text.count(TYPE_MARKER) != 1:
         raise ValueError('expected one production-type insertion marker')
     if fixture_text.count(FUNCTION_MARKER) != 1:
         raise ValueError('expected one production-function insertion marker')
-    if fixture_text.count(RESERVATION_MARKER) != 1:
-        raise ValueError('expected one alias reservation insertion marker')
+    if fixture_text.count(RESERVATION_MARKER) != 2:
+        raise ValueError('expected legacy and owned alias reservation insertion markers')
     generated = fixture_text.replace(TYPE_MARKER, alias_type)
     generated = generated.replace(FUNCTION_MARKER, function)
     generated = generated.replace(RESERVATION_MARKER, reservation)

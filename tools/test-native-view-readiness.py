@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAME_SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -50,12 +51,12 @@ def main_dispatch_source(source):
 
 
 def production_sources():
-    frame_text = FRAME_SOURCE.read_text(encoding='utf-8')
+    frame_text = production_source(ROOT)
     main_text = MAIN_SOURCE.read_text(encoding='utf-8')
     misc_text = MISC_SOURCE.read_text(encoding='utf-8')
     life_text = LIFE_SOURCE.read_text(encoding='utf-8')
     functions = {
-        'frame_span': extract_function(frame_text, 'frame_span', 'int', True),
+        'frame_span': extract_function(frame_text, 'frame_span', 'int'),
         'frame_model_tables_valid': extract_function(
             frame_text, 'frame_model_tables_valid', 'int', True),
         'R_NativeFrameCanDispatchView': extract_function(

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,7 +24,7 @@ def main():
     host = module.host_compiler(args.host_compiler)
     output = Path(tempfile.mkdtemp(prefix='native-provider-frame-errors-', dir=ROOT / 'out'))
     frame = ROOT / 'src/renderer/r_native_frame.c'
-    text = frame.read_text(encoding='utf-8')
+    text = production_source(ROOT)
     functions = []
     for name in ('frame_submit_triangle', 'R_NativeFramePresent'):
         matches = re.findall(r'(?ms)^(?:static\s+)?(?:void|int) ' + name + r'\([^)]*\)\s*\n\{.*?^\}', text)

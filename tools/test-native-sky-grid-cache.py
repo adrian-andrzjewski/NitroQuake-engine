@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host-compiler', type=Path)
     args = parser.parse_args()
-    production = SOURCE.read_text(encoding='utf-8')
+    production = production_source(ROOT)
     overlay_production = OVERLAY_SOURCE.read_text(encoding='utf-8')
     texture_oracle = module('test-native-texture-oracle')
     require = texture_oracle.require

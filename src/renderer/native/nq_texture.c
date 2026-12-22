@@ -2,7 +2,6 @@
  * First-party bounded host mip-payload arithmetic. No imported tables/code.
  */
 #include "nq_texture.h"
-#include <string.h>
 
 nq_tex_result_t NQ_TexturePlan(uint32_t width, uint32_t height, uint32_t levels,
     nq_tex_format_t format, nq_tex_plan_t *output)
@@ -154,15 +153,15 @@ nq_tex_result_t NQ_TextureConvert(const nq_tex_plan_t *plan,
         const nq_tex_level_t *level = &plan->levels[i];
         uint8_t *destination = output + level->offset;
         if (plan->format == NQ_TEX_RGB565 || plan->format == NQ_TEX_ARGB1555) {
-            /* NB-10: one word store per texel instead of two byte stores
-             * (memcpy keeps it correct at any output alignment; level
-             * offsets are even, so the packed layout is unchanged). */
+            /* NB-10: one word store per texel instead of two byte stores.
+             * Level offsets are even, so the destination keeps 16-bit
+             * alignment; a direct store also keeps this freestanding
+             * library free of a libc memcpy dependency. */
             uint16_t *dst16 = (uint16_t *)(void *)destination;
             for (row = 0; row < level->height; ++row) {
                 const uint8_t *source = sources[i].pixels + row * sources[i].stride;
                 for (x = 0; x < level->width; ++x) {
-                    uint16_t texel = table->texel[source[x]];
-                    memcpy(dst16++, &texel, sizeof(texel));
+                    *dst16++ = table->texel[source[x]];
                 }
             }
             continue;

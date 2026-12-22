@@ -18,6 +18,7 @@ and summarized in the [current documentation index](../INDEX.md).
 
 | File | Entries | Summary / region |
 |---|---:|---|
+| [2026-12-20-native-triangle-path-cpu-cleanup-promoted.md](2026-12-20-native-triangle-path-cpu-cleanup-promoted.md) | 6 | owned SST-1 triangle path / drop the duplicate area reciprocal, skip inherited-plane gradients in the fused lightmap half, and fully assign frame vertex records; exact frame-300 LFB parity, strict i486 gates, and +0.0483% pooled 486-profile demo1 FPS |
 | [2026-12-15-owned-raster-finite-check-profile.md](2026-12-15-owned-raster-finite-check-profile.md) | 5 | owned SST-1 raster / binary32 finite-value check; host correctness and strict i486 build pass, diagnostic profile only, no performance promotion |
 | [2026-11-13-span16-tail-exact-zero-tstep-promoted.md](2026-11-13-span16-tail-exact-zero-tstep-promoted.md) | 6 | `D_DrawSpans16` / skip redundant T update and address work in short tail segments with exact zero T step; exact demo color/Z parity, strict i486 gates, and +0.5349% pooled e1m1/e1m2 FPS |
 | [2026-11-13-span16-exact-zero-tstep-promoted.md](2026-11-13-span16-exact-zero-tstep-promoted.md) | 6 | `D_DrawSpans16` / skip redundant per-pixel T accumulator and address work on exact-zero-T segments; exact demo color/Z parity, strict i486 gates, and +2.800318% pooled e1m1/e1m2 FPS |

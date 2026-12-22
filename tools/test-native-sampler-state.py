@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +32,9 @@ def module(name):
 
 def source_checks(source, sampler_source, entity_source, oracle):
     checks = 0
-    # NB-16: TMU0 writes now live in the sampler TU; census both texts.
-    combined = source + sampler_source
+    # NB-16: TMU0 writes now live in the sampler TU; the aggregate source
+    # covers it, so census it once.
+    combined = source
     clamp_calls = re.findall(r'\bgrTexClampMode\s*\(\s*([^,]+)', combined)
     filter_calls = re.findall(r'\bgrTexFilterMode\s*\(\s*([^,]+)', combined)
     require(sorted(clamp_calls) == ['GR_TMU0', 'GR_TMU1'] and
@@ -208,7 +210,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host-compiler', type=Path)
     args = parser.parse_args()
-    source = SOURCE.read_text(encoding='utf-8')
+    source = production_source(ROOT)
     sampler_source = SAMPLER_SOURCE.read_text(encoding='utf-8')
     entity_source = ENTITY_SOURCE.read_text(encoding='utf-8')
     oracle = module('test-native-texture-oracle')

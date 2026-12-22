@@ -68,7 +68,8 @@ typedef struct {
     uint32_t pixel_hash;
 } r_native_frame_sprite_selection_t;
 
-/* Frame-TU helpers the entity TU calls (defined in r_native_frame.c). */
+/* Native-frontend helpers the entity TU calls (defined in the frame or
+ * texture-cache TU). */
 void frame_texture_pressure_report(const char *kind, const char *name,
         uint32_t bytes, uint32_t available);
 int frame_span(const void *pointer, uint32_t count, uint32_t stride,
@@ -83,7 +84,7 @@ void frame_world_palette_prepare(void);
 /* Entity helpers the frame TU calls (defined in r_native_entity.c).
  * The tail find/evict pair stays TU-internal (static). */
 uint32_t frame_alias_recycle_slot(uint32_t bytes, uint32_t total,
-        int allow_recent);
+        int last_request_frame);
 r_native_alias_skin_t *frame_alias_tail_find(uint32_t bytes);
 r_native_alias_skin_t *frame_alias_tail_evict(uint32_t bytes);
 uint32_t frame_alias_tail_claim(r_native_alias_skin_t *owner,

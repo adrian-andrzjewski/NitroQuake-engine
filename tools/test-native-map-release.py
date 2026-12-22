@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -19,6 +20,7 @@ MARKER = '/* PRODUCTION_FUNCTIONS_INSERTED_HERE */'
 FUNCTIONS = (
     'frame_overlay_cache_clear',
     'frame_texture_cache_clear_cpu',
+    'frame_world_grade_invalidate',
     'frame_release_borrows',
     'frame_release_map_references',
 )
@@ -30,9 +32,9 @@ def sha(data):
 
 
 def production_functions():
-    # NB-16: cache-clear moved to the overlay TU (now exported).
-    texts = [SOURCE.read_text(encoding='utf-8'),
-             OVERLAY_SOURCE.read_text(encoding='utf-8')]
+    # NB-16: cache-clear moved to the overlay TU (now exported); the
+    # aggregate source covers every frame-frontend TU.
+    texts = [production_source(ROOT)]
     text = texts[0]
     functions = {}
     for name in FUNCTIONS:

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +32,7 @@ def main():
     frame = ROOT / 'src/renderer/r_native_frame.c'
     compiler_env = os.environ.copy()
     compiler_env['PATH'] = str(host.parent) + os.pathsep + compiler_env.get('PATH', '')
-    frame_text = frame.read_text(encoding='utf-8')
+    frame_text = production_source(ROOT)
     if ('R_NativeTextureFillMipLabels(base_upload_pixels' not in frame_text or
             'r_native_texture_lod_probe' not in frame_text or
             'Cvar_RegisterVariable(&r_native_texture_lod_probe)' not in frame_text or

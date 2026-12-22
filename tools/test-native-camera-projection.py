@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_frame.c'
@@ -88,7 +89,7 @@ def compiler_command():
 
 
 def main():
-    production = SOURCE.read_text(encoding='utf-8')
+    production = production_source(ROOT)
     fixture = FIXTURE.read_text(encoding='utf-8')
     if fixture.count(MARKER) != 1:
         raise ValueError('expected one production function marker')

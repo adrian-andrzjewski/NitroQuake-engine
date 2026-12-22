@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/renderer/r_native_lifecycle.c'
@@ -613,8 +614,7 @@ def extract_static_frame_helper(source, name):
 
 
 def check_frame_wait_helpers(compiler, work):
-    frame_path = ROOT / 'src/renderer/r_native_frame.c'
-    frame_source = frame_path.read_text(encoding='utf-8').replace('\r\n', '\n')
+    frame_source = production_source(ROOT).replace('\r\n', '\n')
     replacements = {
         '__FRAME_GLIDE_BUSY_QUERY__': 'frame_glide_busy_query',
         '__FRAME_GLIDE_CLOCK_QUERY__': 'frame_glide_clock_query',
@@ -711,8 +711,7 @@ def check_engine_hooks():
     crosshair = view_body.find('if (crosshair.value)')
     if frame_failed < 0 or crosshair < 0 or frame_failed >= crosshair:
         raise ValueError('V_RenderView must skip overlays after native frame quarantine')
-    frame_source = (ROOT / 'src/renderer/r_native_frame.c').read_text(
-        encoding='utf-8').replace('\r\n', '\n')
+    frame_source = production_source(ROOT).replace('\r\n', '\n')
     # NB-16: OverlayReady moved to the overlay TU.
     overlay_source = (ROOT / 'src/renderer/r_native_overlay.c').read_text(
         encoding='utf-8').replace('\r\n', '\n')

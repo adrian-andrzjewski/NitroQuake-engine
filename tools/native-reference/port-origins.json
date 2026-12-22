@@ -224,6 +224,18 @@
       "evidence": "Canonical host payload, palette/translation/table/span types; explicit dimensions, level count, original-index coverage and fullbright-table declarations; no external API/ABI"
     },
     {
+      "path": "src/renderer/native/nq_fog.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party CPU fog table preparation",
+      "evidence": "Owned bounded linear/exponential/exponential-squared blend-factor generation with a no-libm polynomial exponential, plus exact SST-1 32-word fogTable packing with rounded 8-bit entries. SST1 rev1.61 register-width facts only; no vendor code, SDK header, generated table or emulator implementation imported"
+    },
+    {
+      "path": "src/renderer/native/nq_fog.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned CPU fog table interface",
+      "evidence": "Explicit table-entry/word bounds, mode and result types, generation and packing declarations; no external API/ABI, W mapping or fog color policy"
+    },
+    {
       "path": "src/renderer/native/nq_sst_clip.c",
       "license": "GPL-2.0-or-later",
       "origin": "First-party camera clipping/projection mathematics",
@@ -324,6 +336,90 @@
       "license": "GPL-2.0-or-later",
       "origin": "First-party portable RGB565 warp-kernel interface",
       "evidence": "Defines the internal caller-owned source/destination stride and lookup-workspace contract. It imports no vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_fog.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party native frame fog policy",
+      "evidence": "Owns the r_fog cvar set, the logarithmic distance-to-index model (four entries per octave, from the SST-1 public description of a 4-bit exponent plus two mantissa bits of normalized 1/W), linear/exp/exp2 material functions, and the 3D-enable/2D-disable boundary. Uses engine-internal backend declarations only; the absolute index anchor is explicitly provisional until calibrated. No vendor source, header, table or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_fog.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "Owned native fog policy interface",
+      "evidence": "Cvar registration plus idempotent begin/end boundary declarations; no external API or hardware type imported."
+    },
+    {
+      "path": "src/renderer/r_native_texture_cache.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party world texture cache extracted from the native frame adapter",
+      "evidence": "Preserves the prior frame-adapter arena lifecycle, BSP texture upload, crop stream, tail recycling/eviction, world palettes, fullbright scratch and material grade as one behavior-preserving move. Uses engine-internal Quake and backend declarations only; no vendor source, header or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_texture_cache.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party world texture cache interface",
+      "evidence": "Internal seam declarations between the native frame TU and its extracted texture-cache TU, including shared cache types and frame-owned state externs. No vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_entity.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party entity sinks extracted from the native frame adapter",
+      "evidence": "Behavior-preserving move of alias/sprite/particle drawing, the alias skin cache and pose records; engine-internal declarations only, no vendor source or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_entity.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party entity-sink and skin-cache interface",
+      "evidence": "Internal seam declarations for the extracted entity TU and the frame-owned state it shares. No vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_overlay.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party frontend overlay extracted from the native frame adapter",
+      "evidence": "Behavior-preserving move of glyph/picture/fade textures, tile clears and public 2D entry points; engine-internal declarations only, no vendor source or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_overlay.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party frontend overlay interface",
+      "evidence": "Internal seam declarations for the extracted overlay TU, the shared pipeline state and the frame idle/wait helper. No vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_pipeline.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party SST-1 pipeline-mode state extracted from the native frame adapter",
+      "evidence": "Behavior-preserving move of per-draw-class texture, colour, alpha and depth setup plus the pipeline ids; engine-internal declarations only, no vendor source or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_pipeline.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party SST-1 pipeline-mode interface",
+      "evidence": "Internal pipeline ids and mode entry points shared by the frame, entity, overlay and texture-cache TUs. No vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_raster_trace.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party raster/lightmap trace telemetry extracted from the native frame adapter",
+      "evidence": "Behavior-preserving move of diagnostic trace formatting and shared light-input records; engine-internal declarations only, no vendor source or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_raster_trace.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party raster/lightmap trace interface",
+      "evidence": "Internal trace helper declarations shared with the native frame TU. No vendor types, API or hardware capability assumptions."
+    },
+    {
+      "path": "src/renderer/r_native_tmu0_sampler.c",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party TMU0 sampler shadow extracted from the native frame adapter",
+      "evidence": "Behavior-preserving move of clamp/filter/LOD-bias known-state and helpers; engine-internal declarations only, no vendor source or ABI copied."
+    },
+    {
+      "path": "src/renderer/r_native_tmu0_sampler.h",
+      "license": "GPL-2.0-or-later",
+      "origin": "First-party TMU0 sampler-shadow interface",
+      "evidence": "Internal accessors and sampler entry points shared by the frame, entity, overlay and texture-cache TUs. No vendor types, API or hardware capability assumptions."
     }
   ]
 }

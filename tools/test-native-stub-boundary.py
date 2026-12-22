@@ -11,6 +11,8 @@ import argparse
 import importlib.util
 from pathlib import Path
 
+from native_production_source import production_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +32,7 @@ def require(condition, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    production = (ROOT / 'src/renderer/r_native_frame.c').read_text(encoding='utf-8')
+    production = production_source(ROOT)
     extract = module('test-native-texture-oracle').function
 
     # The diagnostic oracle must skip itself in the owned build before any

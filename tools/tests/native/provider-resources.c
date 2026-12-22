@@ -397,6 +397,64 @@ static void partial_cases(void)
     }
 }
 
+static void check_source_binding(uint32_t address, const rnb_texture_info_t *source)
+{
+    descriptor_t d = descriptor(source);
+    nq_tex_plan_t p;
+    nq_sst_sampling_t reference;
+    rnb_texture_binding_t bound;
+    uint32_t slot = raw_slot(address, 0), before_ops = ops;
+
+    assert(slot != NO_SLOT && plan(&d, &p));
+    assert(!NQ_SST_SamplingDefault(&reference, resources.raw[slot].payload.allocation.base_word,
+                (uint32_t)d.large, 0));
+    assert(!NQ_SST_SamplingSetGeometry(&reference, p.levels[0].width, p.levels[0].height));
+    assert(!NQ_SST_SamplingSetFormat(&reference, p.format));
+    assert(!NQ_SST_SamplingSetPerspective(&reference, 1));
+    RNB_TextureSource(RNB_TMU0, address, RNB_MIPMAPLEVELMASK_BOTH, source);
+    assert(RNB_TextureBinding(&bound) && ops == before_ops);
+    assert(bound.texture_mode == reference.textureMode && bound.t_lod == reference.tLOD);
+    assert(bound.base_word == reference.base_word && bound.first_lod == (uint32_t)d.large &&
+            bound.last_lod == (uint32_t)d.small && bound.uniform_lod8 == (d.large == 8));
+}
+
+static void source_binding_cases(void)
+{
+    static const int formats[] = {RNB_TEXFMT_INTENSITY_8, RNB_TEXFMT_RGB_565, RNB_TEXFMT_ARGB_1555};
+    unsigned f;
+    int aspect;
+
+    for (f = 0; f < sizeof(formats) / sizeof(formats[0]); ++f) {
+        for (aspect = RNB_ASPECT_8x1; aspect <= RNB_ASPECT_1x8; ++aspect) {
+            rnb_texture_info_t full = info(5, 8, aspect, formats[f]);
+            rnb_texture_info_t top = info(5, 5, aspect, formats[f]);
+            uint32_t before_ops;
+
+            start_device();
+            payload(&full, f + 1U);
+            RNB_TextureUploadLevel(0, BORROW_PREFIX, 6, 5, aspect, formats[f], 3U, pixels);
+            assert(!device.error);
+            RNB_TextureUploadLevel(0, BORROW_PREFIX, 8, 5, aspect, formats[f], 3U, pixels);
+            assert(!device.error);
+            RNB_TextureUploadLevel(0, BORROW_PREFIX, 5, 5, aspect, formats[f], 3U, pixels);
+            assert(!device.error);
+            check_source_binding(BORROW_PREFIX, &top);
+            before_ops = ops;
+            RNB_TextureSource(0, BORROW_PREFIX, 3U, &full);
+            assert(device.error == NQ_SST_STATE_ERROR && ops == before_ops);
+        }
+        {
+            rnb_texture_info_t uniform = info(8, 8, RNB_ASPECT_1x1, formats[f]);
+            uint32_t address = 0x30000U; /* Leave room for the LOD8 virtual base prefix. */
+            start_device();
+            payload(&uniform, f + 1U);
+            RNB_TextureUpload(0, address, 3U, &uniform);
+            assert(!device.error);
+            check_source_binding(address, &uniform);
+        }
+    }
+}
+
 static void capacity_and_failure_cases(void)
 {
     rnb_texture_info_t d = info(5, 8, RNB_ASPECT_1x1, 10);
@@ -531,10 +589,10 @@ static void free_cases(void)
     assert(!RNB_TextureInfo(a) && resources.free_count == 1U);
     assert(RNB_TextureAvailable(0) ==
            avail + (resources.managed[b & 1023U].payload.allocation.begin - begin_a));
-    /* Address reuse: the next allocation lands in the freed range while
-     * slot indices stay monotonic (a stale id can never alias). */
+    /* Both the address and slot can be reused with a new ID. */
     c = allocate(&d, RNB_MIPMAP_NEAREST, 0.0f);
     assert(c != RNB_NO_TEXTURE && c != a);
+    assert((c & 1023U) == index_a && !RNB_TextureInfo(a));
     assert(resources.managed[c & 1023U].payload.allocation.begin == begin_a);
     assert(RNB_TextureInfo(b) && RNB_TextureInfo(c));
     RNB_ManagedTextureUpload(c, pixels, 0); assert(!device.error);
@@ -543,14 +601,14 @@ static void free_cases(void)
     /* A larger request that cannot fit the freed range bumps the cursor. */
     start_device(); payload(&d, 47U);
     a = allocate(&d, RNB_MIPMAP_NEAREST, 0.0f);
+    begin_a = resources.managed[a & 1023U].payload.allocation.begin;
     assert(a != RNB_NO_TEXTURE && RNB_TextureFree(a));
     {
         rnb_texture_info_t large_info = info(3, 8, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
         b = allocate(&large_info, RNB_MIPMAP_NEAREST, 0.0f);
     }
     assert(b != RNB_NO_TEXTURE);
-    assert(resources.managed[b & 1023U].payload.allocation.begin >
-           resources.managed[a & 1023U].payload.allocation.begin);
+    assert(resources.managed[b & 1023U].payload.allocation.begin > begin_a);
     /* Freeing everything then allocating again reuses the merged range. */
     assert(RNB_TextureFree(b));
     c = allocate(&d, RNB_MIPMAP_NEAREST, 0.0f);
@@ -559,10 +617,104 @@ static void free_cases(void)
     RNB_ManagedTextureUpload(c, pixels, 0); assert(!device.error);
 }
 
+static void fragmented_free_cases(uint32_t capacity)
+{
+    rnb_texture_info_t small = info(2, 2, RNB_ASPECT_2x1, RNB_TEXFMT_RGB_565);
+    rnb_texture_info_t square = info(2, 2, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    rnb_texture_info_t chain = info(2, 5, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    rnb_texture_info_t child = info(5, 5, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    rnb_id_t first, live, second, neighbor, recovered;
+    uint32_t address, reused_address, generation;
+
+    start_device();
+    /* Exercise a supported bank size with the prefix already occupied. */
+    device.bank_bytes = capacity;
+    resources.cursor = bank_bytes() - 3U * 4096U - 8192U;
+    first = allocate(&small, RNB_MIPMAP_DISABLE, 0.0f);
+    live = allocate(&small, RNB_MIPMAP_DISABLE, 0.0f);
+    second = allocate(&square, RNB_MIPMAP_DISABLE, 0.0f);
+    neighbor = allocate(&small, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(first != RNB_NO_TEXTURE && live != RNB_NO_TEXTURE &&
+           second != RNB_NO_TEXTURE && neighbor != RNB_NO_TEXTURE);
+    assert(!RNB_TextureAvailable(0) && RNB_TextureAddress(second, &address));
+    generation = resources.generation;
+    assert(RNB_TextureFree(first) && RNB_TextureFree(second));
+    assert(RNB_TextureAvailable(0) == 12288U);
+    assert(RNB_TextureBytes(3U, &chain) == 10880U);
+    assert(allocate(&chain, RNB_MIPMAP_NEAREST, 0.0f) == RNB_NO_TEXTURE);
+    assert(!device.error && RNB_TextureAvailable(0) == 12288U);
+    assert(RNB_TextureFree(neighbor));
+    recovered = allocate(&chain, RNB_MIPMAP_NEAREST, 0.0f);
+    assert(RNB_TextureAddress(recovered, &reused_address) && reused_address == address);
+    assert(resources.generation == generation && RNB_TextureInfo(live));
+    assert(!RNB_TextureInfo(first) && !RNB_TextureInfo(second) &&
+           !RNB_TextureInfo(neighbor));
+    assert(reused_address != bank_bytes() - RNB_TextureAvailable(0) -
+           RNB_TextureBytes(3U, &chain));
+    payload(&child, 71U);
+    RNB_TextureUpload(0, reused_address, 3U, &child);
+    assert(!device.error && raw_slot(reused_address, 0) != NO_SLOT);
+}
+
+static void partial_free_range_cases(void)
+{
+    const rnb_texture_info_t small = info(2, 2, RNB_ASPECT_2x1, RNB_TEXFMT_RGB_565);
+    const rnb_texture_info_t first = info(2, 2, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    const rnb_texture_info_t middle = info(1, 1, RNB_ASPECT_2x1, RNB_TEXFMT_RGB_565);
+    const rnb_texture_info_t last = info(1, 1, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    rnb_id_t a, b, c, used;
+    uint32_t first_address, middle_address, last_address, reused, available;
+
+    start_device();
+    a = allocate(&first, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(allocate(&small, RNB_MIPMAP_DISABLE, 0.0f) != RNB_NO_TEXTURE);
+    b = allocate(&middle, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(allocate(&small, RNB_MIPMAP_DISABLE, 0.0f) != RNB_NO_TEXTURE);
+    c = allocate(&last, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(RNB_TextureAddress(a, &first_address) &&
+           RNB_TextureAddress(b, &middle_address) &&
+           RNB_TextureAddress(c, &last_address));
+    assert(RNB_TextureFree(a) && RNB_TextureFree(b) && RNB_TextureFree(c));
+    available = RNB_TextureAvailable(0);
+    used = allocate(&small, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(RNB_TextureAddress(used, &reused) && reused == first_address);
+    assert(RNB_TextureAvailable(0) == available - 4096U);
+    used = allocate(&middle, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(RNB_TextureAddress(used, &reused) && reused == middle_address);
+    used = allocate(&last, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(RNB_TextureAddress(used, &reused) && reused == last_address);
+    assert(RNB_TextureAvailable(0) == available - 4096U - 16384U - 32768U);
+}
+
+static void reused_slot_lifetime(void)
+{
+    const rnb_texture_info_t tiny = info(8, 8, RNB_ASPECT_1x1, RNB_TEXFMT_RGB_565);
+    rnb_id_t first, previous, next;
+    uint32_t i;
+
+    start_device();
+    first = previous = allocate(&tiny, RNB_MIPMAP_DISABLE, 0.0f);
+    for (i = 0; i < 2U * RNB_MAX_TEXTURES; ++i) {
+        assert(RNB_TextureManagedCount() == 1U && RNB_TextureFree(previous));
+        assert(!RNB_TextureManagedCount());
+        next = allocate(&tiny, RNB_MIPMAP_DISABLE, 0.0f);
+        assert(next != RNB_NO_TEXTURE && next != previous && next != first);
+        assert(!RNB_TextureInfo(first) && !RNB_TextureInfo(previous));
+        previous = next;
+    }
+    assert(RNB_TextureResetChecked() && !RNB_TextureManagedCount());
+    next = allocate(&tiny, RNB_MIPMAP_DISABLE, 0.0f);
+    assert(next != RNB_NO_TEXTURE && !RNB_TextureInfo(previous));
+}
+
 int main(void)
 {
-    managed_cases(); borrowed_cases(); partial_cases(); compact_mip_failures();
+    managed_cases(); borrowed_cases(); partial_cases(); source_binding_cases(); compact_mip_failures();
     byte_capacity_and_reset(); capacity_and_failure_cases(); free_cases();
+    fragmented_free_cases(1U << 20);
+    fragmented_free_cases(2U << 20);
+    partial_free_range_cases();
+    reused_slot_lifetime();
     puts("Owned resource provider host PASS: generation IDs, all formats, compact narrow mip tails, borrowed ranges, binding state, capacity, texture free/reuse and IO/cleanup faults");
     return 0;
 }

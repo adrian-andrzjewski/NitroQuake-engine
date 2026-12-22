@@ -9,6 +9,7 @@
 #include "renderer/r_native_entity.h"
 #include "renderer/r_native_overlay.h"
 #include "renderer/r_native_frame.h"
+#include "renderer/r_native_texture_cache.h"
 #include "renderer/r_native_tmu0_sampler.h"
 #include "renderer/r_native_sst_raster.h"
 #include "renderer/r_local.h"
@@ -130,7 +131,7 @@ void frame_record_sprite_selection(const mspriteframe_t *frame,
 }
 
 uint32_t frame_alias_recycle_slot(uint32_t bytes, uint32_t total,
-        int allow_recent);
+        int last_request_frame);
 r_native_alias_skin_t *frame_alias_tail_find(uint32_t bytes)
 {
     uint32_t i, total = r_native_frame_tmu_bytes[GR_TMU0];
@@ -165,7 +166,7 @@ r_native_alias_skin_t *frame_alias_tail_evict(uint32_t bytes)
     r_native_alias_skin_t *owner;
     if (total > 1024U * 1024U)
         return NULL;
-    slot = frame_alias_recycle_slot(bytes, total, 0);
+    slot = frame_alias_recycle_slot(bytes, total, r_framecount - 8);
     if (slot == r_native_frame_alias_skin_count)
         return NULL;
     owner = &r_native_frame_alias_skins[slot];
@@ -518,14 +519,14 @@ uint32_t frame_alias_color_hash(const byte *translation, const byte *palette)
 }
 
 uint32_t frame_alias_recycle_slot(uint32_t bytes, uint32_t total,
-        int allow_recent)
+        int last_request_frame)
 {
     uint32_t selected = r_native_frame_alias_skin_count, i;
     const r_native_alias_skin_t *best = NULL;
     for (i = 0; i < r_native_frame_alias_skin_count; ++i) {
         const r_native_alias_skin_t *entry = &r_native_frame_alias_skins[i];
         if (entry->generation != r_native_frame_arena_generation ||
-            (!allow_recent && entry->last_request_frame > r_framecount - 8) ||
+            entry->last_request_frame > last_request_frame ||
             entry->span_bytes < bytes ||
             entry->span_address >= total ||
             bytes >= total - entry->span_address ||
@@ -804,13 +805,14 @@ int frame_alias_skin_texture(const affinetridesc_t *descriptor, int viewmodel,
     alias_bytes = bytes;
     total = r_native_frame_tmu_bytes[GR_TMU0];
     for (;;) {
+        uint32_t upper_slot = r_native_frame_alias_skin_count;
         const char *reset_cause = "alias-skin-memory-pressure";
         available = (uint32_t)guTexMemQueryAvail(GR_TMU0);
+        slot = r_native_frame_alias_skin_count;
         if (!arena_reset && bytes &&
                 (available < bytes || available - bytes < R_NATIVE_ALIAS_TEXTURE_RESERVE_BYTES) &&
                 (!has_fullbright || base_format != GR_TEXFMT_P_8)) {
-            uint32_t upper_slot = r_native_frame_alias_skin_count;
-            slot = frame_alias_recycle_slot(bytes, total, 0);
+            slot = frame_alias_recycle_slot(bytes, total, r_framecount - 8);
             /* A weapon is drawn after the scene. Retire both readers before
              * merging adjacent reservations, even if an alias drew earlier
              * this frame. Existing tail loans are outside these spans. */
@@ -823,46 +825,76 @@ int frame_alias_skin_texture(const affinetridesc_t *descriptor, int viewmodel,
              * same-span skin before resetting every world/lightmap texture. */
             if (slot == r_native_frame_alias_skin_count && viewmodel &&
                     available < bytes && total == 1024U * 1024U)
-                slot = frame_alias_recycle_slot(bytes, total, 1);
-            if (slot < r_native_frame_alias_skin_count) {
-                const r_native_alias_skin_t *entry = &r_native_frame_alias_skins[slot];
-                if (!frame_wait_idle("alias-skin-span-reuse"))
-                    goto cache_miss;
-                span_address = entry->span_address;
-                span_bytes = entry->span_bytes;
-                handle = entry->mipmap;
-                if (upper_slot < r_native_frame_alias_skin_count) {
-                    r_native_alias_skin_t *upper = &r_native_frame_alias_skins[upper_slot];
-                    Con_DPrintf("Glide: viewmodel coalesced frame=%d model=%s range=%lu+%lu lower=%lu@%d upper=%lu@%d\n",
-                            r_framecount, model->name, (unsigned long)span_address,
-                            (unsigned long)bytes, (unsigned long)slot,
-                            entry->last_request_frame, (unsigned long)upper_slot,
-                            upper->last_request_frame);
-                    span_bytes += upper->span_bytes;
-                    memset(upper, 0, sizeof(*upper));
-                }
-                recycled = 1;
-                r_native_frame_bound_texture = GR_NULL_MIPMAP_HANDLE;
-                Con_DPrintf("Glide: alias span recycled frame=%d owner_frame=%d model=%s offset=%lu bytes=%lu capacity=%lu\n",
-                        r_framecount, entry->last_request_frame, model->name,
-                        (unsigned long)span_address, (unsigned long)bytes,
-                        (unsigned long)span_bytes);
-                break;
-            }
+                slot = frame_alias_recycle_slot(bytes, total, r_framecount);
         }
-        if (available >= bytes) {
+        if (slot == r_native_frame_alias_skin_count && (available >= bytes
+#ifdef NQ_DOS_SST1
+                || (!arena_reset && bytes)
+#endif
+                )) {
             handle = frame_alias_skin_allocate(width, height, mipmap_lod,
                     aspect, base_format);
             if (handle != GR_NULL_MIPMAP_HANDLE) {
+#ifdef NQ_DOS_SST1
+                if (!RNB_TextureAddress(handle, &span_address)) {
+                    r_native_frame_idle_failed = 1;
+                    goto cache_miss;
+                }
+                span_bytes = bytes;
+#else
                 uint32_t remaining = guTexMemQueryAvail(GR_TMU0);
                 if (remaining <= total && bytes <= total - remaining) {
                     span_address = total - remaining - bytes;
                     span_bytes = bytes;
                 }
+#endif
                 slot = new_slot;
                 break;
             }
-            reset_cause = "alias-skin-allocation-failed";
+#ifdef NQ_DOS_SST1
+            if (r_native_frame_idle_failed || RNB_LastError()) {
+                r_native_frame_idle_failed = 1;
+                goto cache_miss;
+            }
+#endif
+            if (available >= bytes)
+                reset_cause = "alias-skin-allocation-failed";
+        }
+#ifdef NQ_DOS_SST1
+        /* Aggregate world space may still have no contiguous fit. Try an
+         * existing alias reservation whose last draw was in an earlier view. */
+        if (slot == r_native_frame_alias_skin_count && !arena_reset && bytes &&
+                total == 2U * 1024U * 1024U && r_native_frame_world_pending_present &&
+                !(r_native_frame_test_failed_allocation_class == R_NATIVE_TEXTURE_CLASS_ALIAS_SKIN &&
+                  r_native_frame_test_failed_allocation_tmu == GR_TMU0 &&
+                  r_native_frame_test_failed_allocation_width == (int)width &&
+                  r_native_frame_test_failed_allocation_height == (int)height))
+            slot = frame_alias_recycle_slot(bytes, total, r_framecount - 1);
+#endif
+        if (slot < r_native_frame_alias_skin_count) {
+            const r_native_alias_skin_t *entry = &r_native_frame_alias_skins[slot];
+            if (!frame_wait_idle("alias-skin-span-reuse"))
+                goto cache_miss;
+            span_address = entry->span_address;
+            span_bytes = entry->span_bytes;
+            handle = entry->mipmap;
+            if (upper_slot < r_native_frame_alias_skin_count) {
+                r_native_alias_skin_t *upper = &r_native_frame_alias_skins[upper_slot];
+                Con_DPrintf("Glide: viewmodel coalesced frame=%d model=%s range=%lu+%lu lower=%lu@%d upper=%lu@%d\n",
+                        r_framecount, model->name, (unsigned long)span_address,
+                        (unsigned long)bytes, (unsigned long)slot,
+                        entry->last_request_frame, (unsigned long)upper_slot,
+                        upper->last_request_frame);
+                span_bytes += upper->span_bytes;
+                memset(upper, 0, sizeof(*upper));
+            }
+            recycled = 1;
+            r_native_frame_bound_texture = GR_NULL_MIPMAP_HANDLE;
+            Con_DPrintf("Glide: alias span recycled frame=%d owner_frame=%d model=%s offset=%lu bytes=%lu capacity=%lu\n",
+                    r_framecount, entry->last_request_frame, model->name,
+                    (unsigned long)span_address, (unsigned long)bytes,
+                    (unsigned long)span_bytes);
+            break;
         }
         if (!arena_reset && total <= 1024U * 1024U && bytes && !(bytes & 7U) &&
                 (!has_fullbright || base_format != GR_TEXFMT_P_8)) {
@@ -1267,14 +1299,10 @@ int R_NativeFrameDrawAliasTriangles(const void *affine_descriptor,
 int frame_sprite_uv_scale(uint32_t width, uint32_t height,
         float *uv_scale)
 {
-    uint32_t side, slot;
-    GrLOD_t lod;
-    if (!uv_scale || !frame_overlay_texture_side(width, height,
-                &side, &slot, &lod))
+    r_native_overlay_texture_plan_t plan;
+    if (!uv_scale || !frame_overlay_texture_plan(width, height, &plan))
         return 0;
-    (void)slot;
-    (void)lod;
-    *uv_scale = frame_glide_uv_scale(side);
+    *uv_scale = frame_glide_uv_scale(plan.long_side);
     return frame_finite((double)*uv_scale) && *uv_scale > 0.0f;
 }
 

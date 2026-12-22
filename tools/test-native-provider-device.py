@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +27,7 @@ def main():
                                  'tools/tests/native/provider-device.c')]
     frame = ROOT / 'src/renderer/r_native_frame.c'
     match = re.search(r'^static int frame_stop_device\([^)]*\)\s*\n\{.*?^\}',
-                      frame.read_text(encoding='utf-8'), re.M | re.S)
+                      production_source(ROOT), re.M | re.S)
     if not match:
         raise ValueError('Missing actual frame device cleanup callback')
     (output / 'frame-stop-fixture.h').write_text('''

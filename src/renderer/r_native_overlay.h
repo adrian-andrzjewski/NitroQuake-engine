@@ -17,10 +17,19 @@
 #define R_NATIVE_OVERLAY_TEXTURE_SIDE 256U
 #define R_NATIVE_OVERLAY_TEXTURE_PIXELS \
     (R_NATIVE_OVERLAY_TEXTURE_SIDE * R_NATIVE_OVERLAY_TEXTURE_SIDE)
+/* Upload tiling bound for 2D pictures: at most 256 texels along the long axis
+ * and 32 along the short axis. Each tile is allocated as the smallest SST-1
+ * texture covering it (aspect up to 8:1), so wide images need far fewer draws
+ * and scratch-texture reuses than a square grid of the same texel area. */
+#define R_NATIVE_OVERLAY_TILE_WIDTH 256U
+#define R_NATIVE_OVERLAY_TILE_HEIGHT 32U
 #define R_NATIVE_OVERLAY_SCRATCH_COUNT 9U
+#define R_NATIVE_OVERLAY_SCRATCH_ASPECTS 4U
+#define R_NATIVE_OVERLAY_SCRATCH_SLOTS \
+    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_ASPECTS)
 #define R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT 2U
 #define R_NATIVE_OVERLAY_SCRATCH_ENTRIES \
-    (R_NATIVE_OVERLAY_SCRATCH_COUNT * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
+    (R_NATIVE_OVERLAY_SCRATCH_SLOTS * R_NATIVE_OVERLAY_SCRATCH_FORMAT_COUNT)
 #define R_NATIVE_OVERLAY_FONT_SIDE 128U
 #define R_NATIVE_OVERLAY_FONT_BYTES \
     (R_NATIVE_OVERLAY_FONT_SIDE * R_NATIVE_OVERLAY_FONT_SIDE * sizeof(uint16_t))
@@ -33,6 +42,18 @@ typedef struct {
     int tile_width, tile_height, source_rowbytes;
     const uint8_t *palette_rgb;
 } r_native_pending_tileclear_t;
+
+/* Resolved allocation for one upload tile. long_side is the power-of-two long
+ * axis: it selects the LOD and the 0..256 UV scale. width/height are the
+ * allocated texture dimensions (height = long_side / aspect). slot keys the
+ * scratch pool by (LOD index, aspect index). */
+typedef struct {
+    uint32_t long_side;
+    uint32_t width, height;
+    uint32_t slot;
+    GrLOD_t lod;
+    GrAspectRatio_t aspect;
+} r_native_overlay_texture_plan_t;
 
 typedef enum {
     R_NATIVE_TEXTURE_CLASS_WORLD_BASE = 0,
@@ -66,20 +87,24 @@ int frame_overlay_draw_tile_clear(int x, int y, int width, int height,
 void frame_overlay_note_drop(int kind);
 void frame_overlay_report_drops(void);
 void frame_overlay_cache_clear(void);
+#ifdef NQ_DOS_SST1
+int frame_overlay_evict_scratch(int *drained);
+#endif
 int frame_overlay_lod(uint32_t size, GrLOD_t *lod);
-int frame_overlay_texture_side(uint32_t width, uint32_t height,
-        uint32_t *side, uint32_t *slot, GrLOD_t *lod);
-int frame_overlay_scratch_texture(uint32_t side, uint32_t slot,
-        GrLOD_t lod, GrTextureFormat_t format, GrMipMapId_t *mipmap);
-int frame_overlay_reserve_slots(uint16_t slots, GrTextureFormat_t format);
+int frame_overlay_texture_plan(uint32_t width, uint32_t height,
+        r_native_overlay_texture_plan_t *plan);
+int frame_overlay_scratch_texture(const r_native_overlay_texture_plan_t *plan,
+        GrTextureFormat_t format, GrMipMapId_t *mipmap);
+int frame_overlay_reserve_slots(uint64_t slots, GrTextureFormat_t format);
 int frame_overlay_reset_arena(void);
-GrMipMapId_t frame_overlay_allocate_texture_format(uint32_t side,
-        GrLOD_t lod, GrTextureFormat_t format);
+GrMipMapId_t frame_overlay_allocate_texture_format(uint32_t width,
+        uint32_t height, GrAspectRatio_t aspect, GrLOD_t lod,
+        GrTextureFormat_t format);
 GrMipMapId_t frame_overlay_allocate_texture(uint32_t side, GrLOD_t lod);
 int frame_overlay_fade_texture(GrMipMapId_t *mipmap);
 void frame_overlay_build_tile(const byte *pixels, int source_rowbytes,
         uint32_t source_x, uint32_t source_y, uint32_t width,
-        uint32_t height, uint32_t storage_side, const byte *palette,
+        uint32_t height, uint32_t storage_stride, const byte *palette,
         int transparent_index, const byte *translation,
         GrTextureFormat_t format);
 int frame_overlay_picture_texture(const byte *pixels,

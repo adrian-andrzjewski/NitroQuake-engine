@@ -44,6 +44,9 @@
     "NQ_TextureBuildTable",
     "NQ_TextureBuildFullbrightTable",
     "NQ_TextureConvert",
+    "NQ_FogGenerateTable",
+    "NQ_FogFactor",
+    "NQ_FogPackTable",
     "NQ_SST_DownloadPlan16",
     "NQ_SST_DownloadPack16",
     "NQ_SST_DownloadPlan",
@@ -59,6 +62,8 @@
     "NQ_SST_FadeRect",
     "NQ_SST_BlendRect",
     "NQ_SST_SetCLUT",
+    "NQ_SST_SetFogColor",
+    "NQ_SST_SetFogTable",
     "NQ_SST_TextureBase16",
     "NQ_SST_RectDepth",
     "NQ_SST_ArenaInit",
@@ -95,6 +100,7 @@
     "src/renderer/native/nq_sst_raster.c",
     "src/renderer/native/nq_sst_clip.c",
     "src/renderer/native/nq_texture.c",
+    "src/renderer/native/nq_fog.c",
     "src/renderer/native/nq_sst_texture.c",
     "src/renderer/native/nq_sst_arena.c",
     "src/renderer/native/nq_bsp.c"
@@ -108,6 +114,7 @@
     "src/renderer/native/nq_sst_sampling.h",
     "src/renderer/native/nq_sst_clip.h",
     "src/renderer/native/nq_texture.h",
+    "src/renderer/native/nq_fog.h",
     "src/renderer/native/nq_sst_texture.h",
     "src/renderer/native/nq_sst_arena.h",
     "src/renderer/native/nq_bsp.h"
@@ -143,10 +150,13 @@
   "runtimeSources": [
     "src/renderer/r_native_lightmap_layout.c",
     "src/renderer/r_native_warp.c",
+    "src/renderer/r_native_fog.c",
     "src/renderer/r_native_raster_trace.c",
     "src/renderer/r_native_tmu0_sampler.c",
     "src/renderer/r_native_overlay.c",
     "src/renderer/r_native_entity.c",
+    "src/renderer/r_native_pipeline.c",
+    "src/renderer/r_native_texture_cache.c",
     "src/renderer/r_native_frame.c"
   ],
   "runtimeHeaders": [
@@ -155,10 +165,13 @@
     "src/renderer/r_native_sst_frame_bindings.h",
     "src/renderer/r_native_frame.h",
     "src/renderer/r_native_warp.h",
+    "src/renderer/r_native_fog.h",
     "src/renderer/r_native_raster_trace.h",
     "src/renderer/r_native_tmu0_sampler.h",
     "src/renderer/r_native_overlay.h",
     "src/renderer/r_native_entity.h",
+    "src/renderer/r_native_pipeline.h",
+    "src/renderer/r_native_texture_cache.h",
     "src/renderer/r_native_fade_mask.h",
     "src/renderer/r_native_texture_phase.h",
     "src/renderer/r_native_lightmap_layout.h"

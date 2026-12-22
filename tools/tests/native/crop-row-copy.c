@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef enum { GR_TEXFMT_ARGB_1555, GR_TEXFMT_P_8, GR_TEXFMT_AP_88 } GrTextureFormat_t;
+typedef enum { GR_TEXFMT_ARGB_1555, GR_TEXFMT_P_8, GR_TEXFMT_AP_88, GR_TEXFMT_RGB_565 } GrTextureFormat_t;
 #define CAPACITY 174080U
 static byte r_native_frame_texture_pixels[CAPACITY];
 static nq_tex_palette_t r_native_frame_palette;
@@ -22,7 +22,7 @@ static struct {
     byte texels[170000];
 } texture;
 static byte unpacked[sizeof(texture.texels)];
-static byte expected[CAPACITY];
+static byte expected[CAPACITY], expected_rgb565[CAPACITY];
 static uint32_t random_value = 0x32dd5567;
 
 static unsigned next_number(void)
@@ -39,8 +39,12 @@ int main(void)
     };
     unsigned i, case_index;
     uint32_t byte_checks = 0U, cases = 0U;
-    for (i = 0U; i < 256U; ++i)
+    for (i = 0U; i < 256U; ++i) {
         r_native_frame_world_indexed_slots.index[i] = (byte)((i * 39U) ^ 0x5aU);
+        r_native_frame_palette.rgb[i][0] = (byte)(i * 37U);
+        r_native_frame_palette.rgb[i][1] = (byte)(i * 89U);
+        r_native_frame_palette.rgb[i][2] = (byte)(i * 113U);
+    }
     for (case_index = 0U; case_index < sizeof(sizes)/sizeof(sizes[0]); ++case_index) {
         const uint32_t w = sizes[case_index][0], h = sizes[case_index][1];
         uint32_t offset = 0U, pass;
@@ -75,7 +79,12 @@ int main(void)
                     uint32_t row = (((view.source_y >> level) + y) % source_height) * source_width;
                     for (x = 0U; x < (width >> level); ++x) {
                         uint32_t column = ((view.source_x >> level) + x) % source_width;
-                        expected[count++] = r_native_frame_world_indexed_slots.index[base[row + column]];
+                        byte index = base[row + column];
+                        const uint8_t *rgb = r_native_frame_palette.rgb[index];
+                        uint16_t packed = (uint16_t)(((rgb[0] >> 3) << 11) |
+                                ((rgb[1] >> 2) << 5) | (rgb[2] >> 3));
+                        memcpy(expected_rgb565 + count * 2U, &packed, sizeof(packed));
+                        expected[count++] = r_native_frame_world_indexed_slots.index[index];
                     }
                 }
             }
@@ -88,10 +97,16 @@ int main(void)
             if (!frame_texture_crop_prepare(&texture.head, &view, GR_TEXFMT_P_8, NULL) ||
                 memcmp(expected, r_native_frame_texture_pixels, count) ||
                 r_native_frame_texture_pixels[count] != 0x7b) return 2;
+            memset(r_native_frame_texture_pixels, 0x7b, sizeof(r_native_frame_texture_pixels));
+            if (!frame_texture_crop_prepare(&texture.head, &view, GR_TEXFMT_RGB_565, NULL) ||
+                count * 2U != r_native_frame_texture_workspace.plan.bytes ||
+                memcmp(expected_rgb565, r_native_frame_texture_pixels, count * 2U) ||
+                (count * 2U < CAPACITY && r_native_frame_texture_pixels[count * 2U] != 0x7b)) return 3;
             ++cases;
             byte_checks += count;
         }
     }
-    printf("P8 crop copies match %lu bytes in %u cases\n", (unsigned long)byte_checks, cases);
+    printf("Crop copies match %lu P8 and %lu RGB565 bytes in %u cases\n",
+            (unsigned long)byte_checks, (unsigned long)byte_checks * 2UL, cases);
     return 0;
 }

@@ -4,6 +4,7 @@
  * implementation/header, generated table or emulator code is incorporated.
  */
 #include "nq_sst.h"
+#include "nq_sst_regs.h"
 #include "nq_sst_sampling.h"
 
 typedef struct { uint32_t offset, value; } register_write_t;
@@ -162,6 +163,30 @@ nq_sst_result_t NQ_SST_SetCLUT(nq_sst_device_t *d, const uint32_t rgb[33])
         writes[i] = (register_write_t){0x228U, (i << 24) | rgb[i]};
     }
     return submit(d,writes,33U);
+}
+
+nq_sst_result_t NQ_SST_SetFogColor(nq_sst_device_t *d, uint32_t rgb)
+{
+    register_write_t writes[1];
+    nq_sst_result_t result = ready(d);
+    if (result != NQ_SST_OK) return result;
+    if (rgb > 0xffffffUL) return NQ_SST_INVALID;
+    writes[0] = (register_write_t){NQ_SST_FOGCOLOR, rgb};
+    return submit(d, writes, 1U);
+}
+
+nq_sst_result_t NQ_SST_SetFogTable(nq_sst_device_t *d,
+    const uint32_t words[32])
+{
+    register_write_t writes[NQ_SST_FOGTABLE_WORDS];
+    uint32_t i;
+    nq_sst_result_t result = ready(d);
+    if (result != NQ_SST_OK) return result;
+    if (!words) return NQ_SST_INVALID;
+    /* Snapshot the caller-owned payload before any callback can run. */
+    for (i = 0; i < NQ_SST_FOGTABLE_WORDS; ++i)
+        writes[i] = (register_write_t){NQ_SST_FOGTABLE + i * 4U, words[i]};
+    return submit(d, writes, NQ_SST_FOGTABLE_WORDS);
 }
 
 nq_sst_result_t NQ_SST_ClearDepth(nq_sst_device_t *d, uint32_t depth)

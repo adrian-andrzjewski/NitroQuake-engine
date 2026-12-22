@@ -9,6 +9,7 @@
 #include "renderer/r_native_overlay.h"
 #include "renderer/r_native_frame.h"
 #include "renderer/r_native_fade_mask.h"
+#include "renderer/r_native_fog.h"
 
 GrMipMapId_t
     r_native_frame_overlay_scratch[R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
@@ -17,7 +18,7 @@ uint32_t
 uint8_t
     r_native_frame_overlay_scratch_used[R_NATIVE_OVERLAY_SCRATCH_ENTRIES];
 const mspriteframe_t *
-    r_native_frame_scratch_sprite[R_NATIVE_OVERLAY_SCRATCH_COUNT];
+    r_native_frame_scratch_sprite[R_NATIVE_OVERLAY_SCRATCH_SLOTS];
 uint16_t r_native_frame_overlay_pixels[R_NATIVE_OVERLAY_TEXTURE_PIXELS];
 GrMipMapId_t r_native_frame_overlay_font = GR_NULL_MIPMAP_HANDLE;
 int r_native_frame_overlay_font_used;
@@ -128,52 +129,158 @@ int frame_overlay_lod(uint32_t size, GrLOD_t *lod)
     }
 }
 
-int frame_overlay_texture_side(uint32_t width, uint32_t height,
-        uint32_t *side, uint32_t *slot, GrLOD_t *lod)
+int frame_overlay_texture_plan(uint32_t width, uint32_t height,
+        r_native_overlay_texture_plan_t *plan)
 {
-    uint32_t size = 1U, index = 0U;
-    if (!width || !height || !side || !slot || !lod ||
+    uint32_t long_side = 1U, short_side, aspect = 1U, index = 0U, aspect_index = 0U;
+    if (!plan || !width || !height ||
         width > R_NATIVE_OVERLAY_TEXTURE_SIDE ||
         height > R_NATIVE_OVERLAY_TEXTURE_SIDE)
         return 0;
-    while (size < width || size < height) {
-        size <<= 1;
-        ++index;
+    while (long_side < width || long_side < height)
+        long_side <<= 1;
+    short_side = long_side;
+    if (width > height) {
+        /* Short axis: smallest power of two covering the height. The aspect
+         * must be an SST-1 legal 1, 2, 4 or 8; height < width guarantees it. */
+        short_side = 1U;
+        while (short_side < height) short_side <<= 1;
+#ifdef NQ_DOS_SST1
+        /* A thin strip only needs enough padding for the widest legal
+         * aspect. The sampler still uses the same long-axis coordinate scale. */
+        if (short_side < long_side / 8U)
+            short_side = long_side / 8U;
+#endif
+        aspect = long_side / short_side;
+        if (aspect != 1U && aspect != 2U && aspect != 4U && aspect != 8U) {
+            short_side = long_side;
+            aspect = 1U;
+        }
     }
+    while ((1U << index) < long_side) ++index;
+    while ((1U << aspect_index) < aspect) ++aspect_index;
     if (index >= R_NATIVE_OVERLAY_SCRATCH_COUNT ||
-        !frame_overlay_lod(size, lod))
+        !frame_overlay_lod(long_side, &plan->lod))
         return 0;
-    *side = size;
-    *slot = index;
+    plan->long_side = long_side;
+    plan->width = long_side;
+    plan->height = short_side;
+    plan->slot = index * R_NATIVE_OVERLAY_SCRATCH_ASPECTS + aspect_index;
+    switch (aspect) {
+    case 2U: plan->aspect = GR_ASPECT_2x1; break;
+    case 4U: plan->aspect = GR_ASPECT_4x1; break;
+    case 8U: plan->aspect = GR_ASPECT_8x1; break;
+    default: plan->aspect = GR_ASPECT_1x1; break;
+    }
+    return 1;
+}
+
+static int frame_overlay_slot_plan(uint32_t slot,
+        r_native_overlay_texture_plan_t *plan)
+{
+    uint32_t index = slot / R_NATIVE_OVERLAY_SCRATCH_ASPECTS;
+    uint32_t aspect = 1U << (slot % R_NATIVE_OVERLAY_SCRATCH_ASPECTS);
+    uint32_t long_side = 1U << index;
+    if (slot >= R_NATIVE_OVERLAY_SCRATCH_SLOTS ||
+        index >= R_NATIVE_OVERLAY_SCRATCH_COUNT ||
+        !frame_overlay_lod(long_side, &plan->lod))
+        return 0;
+    plan->long_side = long_side;
+    plan->width = long_side;
+    plan->height = long_side / aspect;
+    plan->slot = slot;
+    switch (aspect) {
+    case 2U: plan->aspect = GR_ASPECT_2x1; break;
+    case 4U: plan->aspect = GR_ASPECT_4x1; break;
+    case 8U: plan->aspect = GR_ASPECT_8x1; break;
+    default: plan->aspect = GR_ASPECT_1x1; break;
+    }
     return 1;
 }
 
 /* Glide's SST-1 texture coordinates span 0..256 across LOD0, regardless of
  * the allocated texture dimensions. */
 
-int frame_overlay_scratch_texture(uint32_t side, uint32_t slot,
-        GrLOD_t lod, GrTextureFormat_t format, GrMipMapId_t *mipmap);
+int frame_overlay_scratch_texture(const r_native_overlay_texture_plan_t *plan,
+        GrTextureFormat_t format, GrMipMapId_t *mipmap);
 
-int frame_overlay_reserve_slots(uint16_t slots,
+#ifdef NQ_DOS_SST1
+static uint64_t frame_overlay_reserved_slots[2];
+
+int frame_overlay_evict_scratch(int *drained)
+{
+    uint32_t slot, victim = R_NATIVE_OVERLAY_SCRATCH_ENTRIES, largest = 0;
+    GrMipMapId_t handle;
+    for (slot = 0; slot < R_NATIVE_OVERLAY_SCRATCH_ENTRIES; ++slot) {
+        r_native_overlay_texture_plan_t plan;
+        uint32_t format = slot / R_NATIVE_OVERLAY_SCRATCH_SLOTS;
+        uint32_t shape = slot % R_NATIVE_OVERLAY_SCRATCH_SLOTS;
+        uint32_t bytes;
+        if (r_native_frame_overlay_scratch[slot] == GR_NULL_MIPMAP_HANDLE ||
+                r_native_frame_overlay_scratch_generation[slot] !=
+                    r_native_frame_arena_generation ||
+                (frame_overlay_reserved_slots[format] & ((uint64_t)1 << shape)) ||
+                !frame_overlay_slot_plan(shape, &plan))
+            continue;
+        bytes = plan.width * plan.height * 2U;
+        if (bytes > largest) {
+            largest = bytes;
+            victim = slot;
+        }
+    }
+    if (victim == R_NATIVE_OVERLAY_SCRATCH_ENTRIES) return 0;
+    if (!*drained) {
+        if (!frame_wait_idle("overlay-scratch-evict")) return 0;
+        *drained = 1;
+    }
+    handle = r_native_frame_overlay_scratch[victim];
+    if (!RNB_TextureFree(handle)) {
+        r_native_frame_idle_failed = 1;
+        return 0;
+    }
+    r_native_frame_overlay_scratch[victim] = GR_NULL_MIPMAP_HANDLE;
+    r_native_frame_overlay_scratch_generation[victim] = 0;
+    r_native_frame_overlay_scratch_used[victim] = 0;
+    if (victim < R_NATIVE_OVERLAY_SCRATCH_SLOTS)
+        r_native_frame_scratch_sprite[victim] = NULL;
+    if (r_native_frame_bound_texture == handle)
+        r_native_frame_bound_texture = GR_NULL_MIPMAP_HANDLE;
+    return 1;
+}
+#endif
+
+int frame_overlay_reserve_slots(uint64_t slots,
         GrTextureFormat_t format)
 {
+    int reserved = 0;
+#ifdef NQ_DOS_SST1
+    unsigned format_index = format == GR_TEXFMT_RGB_565;
+    uint64_t previous_slots = frame_overlay_reserved_slots[format_index];
+    frame_overlay_reserved_slots[format_index] |= slots;
+#endif
     for (;;) {
         uint32_t generation = r_native_frame_arena_generation;
         uint32_t slot;
-        for (slot = 0; slot < R_NATIVE_OVERLAY_SCRATCH_COUNT; ++slot) {
-            uint32_t side = 1U << slot;
-            GrLOD_t lod;
+        for (slot = 0; slot < R_NATIVE_OVERLAY_SCRATCH_SLOTS; ++slot) {
+            r_native_overlay_texture_plan_t plan;
             GrMipMapId_t mipmap;
-            if (!(slots & (uint16_t)(1U << slot))) continue;
-            if (!frame_overlay_lod(side, &lod) ||
-                !frame_overlay_scratch_texture(side, slot, lod, format,
-                    &mipmap))
-                return 0;
+            if (!(slots & ((uint64_t)1 << slot))) continue;
+            if (!frame_overlay_slot_plan(slot, &plan) ||
+                !frame_overlay_scratch_texture(&plan, format, &mipmap))
+                goto done;
         }
         /* Allocation may reset the shared arena. Rebuild every needed slot
          * after that reset before allowing the first picture tile to draw. */
-        if (generation == r_native_frame_arena_generation) return 1;
+        if (generation == r_native_frame_arena_generation) {
+            reserved = 1;
+            break;
+        }
     }
+done:
+#ifdef NQ_DOS_SST1
+    frame_overlay_reserved_slots[format_index] = previous_slots;
+#endif
+    return reserved;
 }
 
 int frame_overlay_reset_arena(void)
@@ -184,21 +291,22 @@ int frame_overlay_reset_arena(void)
     return 1;
 }
 
-GrMipMapId_t frame_overlay_allocate_texture_format(uint32_t side,
-        GrLOD_t lod, GrTextureFormat_t format)
+GrMipMapId_t frame_overlay_allocate_texture_format(uint32_t width,
+        uint32_t height, GrAspectRatio_t aspect, GrLOD_t lod,
+        GrTextureFormat_t format)
 {
     GrMipMapId_t handle;
     handle = frame_texture_allocate(R_NATIVE_TEXTURE_CLASS_OVERLAY,
-            GR_TMU0, GR_MIPMAPLEVELMASK_BOTH, (int)side, (int)side, format,
-            GR_MIPMAP_DISABLE, lod, lod, GR_ASPECT_1x1,
+            GR_TMU0, GR_MIPMAPLEVELMASK_BOTH, (int)width, (int)height, format,
+            GR_MIPMAP_DISABLE, lod, lod, aspect,
             GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP,
             GR_TEXTUREFILTER_POINT_SAMPLED,
             GR_TEXTUREFILTER_POINT_SAMPLED, 0.0f, FXFALSE);
     if (handle == GR_NULL_MIPMAP_HANDLE && frame_overlay_reset_arena())
         handle = frame_texture_allocate(R_NATIVE_TEXTURE_CLASS_OVERLAY,
-                GR_TMU0, GR_MIPMAPLEVELMASK_BOTH, (int)side, (int)side,
+                GR_TMU0, GR_MIPMAPLEVELMASK_BOTH, (int)width, (int)height,
                 format,
-                GR_MIPMAP_DISABLE, lod, lod, GR_ASPECT_1x1,
+                GR_MIPMAP_DISABLE, lod, lod, aspect,
                 GR_TEXTURECLAMP_CLAMP, GR_TEXTURECLAMP_CLAMP,
                 GR_TEXTUREFILTER_POINT_SAMPLED,
                 GR_TEXTUREFILTER_POINT_SAMPLED,
@@ -208,8 +316,8 @@ GrMipMapId_t frame_overlay_allocate_texture_format(uint32_t side,
 
 GrMipMapId_t frame_overlay_allocate_texture(uint32_t side, GrLOD_t lod)
 {
-    return frame_overlay_allocate_texture_format(side, lod,
-            GR_TEXFMT_ARGB_1555);
+    return frame_overlay_allocate_texture_format(side, side, GR_ASPECT_1x1,
+            lod, GR_TEXFMT_ARGB_1555);
 }
 
 int frame_overlay_fade_texture(GrMipMapId_t *mipmap)
@@ -233,16 +341,17 @@ int frame_overlay_fade_texture(GrMipMapId_t *mipmap)
     return 1;
 }
 
-int frame_overlay_scratch_texture(uint32_t side, uint32_t slot,
-        GrLOD_t lod, GrTextureFormat_t format, GrMipMapId_t *mipmap)
+int frame_overlay_scratch_texture(const r_native_overlay_texture_plan_t *plan,
+        GrTextureFormat_t format, GrMipMapId_t *mipmap)
 {
     uint32_t cache_slot;
     GrMipMapId_t handle;
-    if (r_native_frame_idle_failed || slot >= R_NATIVE_OVERLAY_SCRATCH_COUNT || !mipmap ||
+    if (r_native_frame_idle_failed || !plan ||
+        plan->slot >= R_NATIVE_OVERLAY_SCRATCH_SLOTS || !mipmap ||
         (format != GR_TEXFMT_ARGB_1555 && format != GR_TEXFMT_RGB_565))
         return 0;
-    cache_slot = slot + (format == GR_TEXFMT_RGB_565 ?
-            R_NATIVE_OVERLAY_SCRATCH_COUNT : 0U);
+    cache_slot = plan->slot + (format == GR_TEXFMT_RGB_565 ?
+            R_NATIVE_OVERLAY_SCRATCH_SLOTS : 0U);
     if (r_native_frame_overlay_scratch[cache_slot] !=
                 GR_NULL_MIPMAP_HANDLE &&
         r_native_frame_overlay_scratch_generation[cache_slot] ==
@@ -250,7 +359,8 @@ int frame_overlay_scratch_texture(uint32_t side, uint32_t slot,
         *mipmap = r_native_frame_overlay_scratch[cache_slot];
         return 1;
     }
-    handle = frame_overlay_allocate_texture_format(side, lod, format);
+    handle = frame_overlay_allocate_texture_format(plan->width, plan->height,
+            plan->aspect, plan->lod, format);
     if (handle == GR_NULL_MIPMAP_HANDLE) return 0;
     r_native_frame_overlay_scratch[cache_slot] = handle;
     r_native_frame_overlay_scratch_generation[cache_slot] =
@@ -271,23 +381,22 @@ int frame_overlay_picture_texture(const byte *pixels,
         int transparent_index, const byte *translation,
         const mspriteframe_t *sprite, GrMipMapId_t *mipmap)
 {
-    uint32_t side, slot;
-    GrLOD_t lod;
+    r_native_overlay_texture_plan_t plan;
     GrTextureFormat_t format;
     uint32_t cache_slot;
-    if (!frame_overlay_texture_side(width, height, &side, &slot, &lod))
+    if (!frame_overlay_texture_plan(width, height, &plan))
         return 0;
     format = frame_overlay_picture_format(transparent_index);
-    cache_slot = slot + (format == GR_TEXFMT_RGB_565 ?
-            R_NATIVE_OVERLAY_SCRATCH_COUNT : 0U);
-    if (!frame_overlay_scratch_texture(side, slot, lod, format, mipmap))
+    cache_slot = plan.slot + (format == GR_TEXFMT_RGB_565 ?
+            R_NATIVE_OVERLAY_SCRATCH_SLOTS : 0U);
+    if (!frame_overlay_scratch_texture(&plan, format, mipmap))
         return 0;
     /* Sprite frames are immutable until the map hunk is released. A keyed
      * picture can use the same physical slot, so tag every ARGB1555 write. */
-    if (sprite && r_native_frame_scratch_sprite[slot] == sprite)
+    if (sprite && r_native_frame_scratch_sprite[plan.slot] == sprite)
         return 1;
     frame_overlay_build_tile(pixels, source_rowbytes, source_x, source_y,
-            width, height, side, palette, transparent_index, translation,
+            width, height, plan.width, palette, transparent_index, translation,
             format);
     /* Texture-memory downloads do not idle the rasterizer. A prior overlay
      * may still be sampling this shared scratch handle, so retire its draws
@@ -300,7 +409,7 @@ int frame_overlay_picture_texture(const byte *pixels,
     guTexDownloadMipMap(*mipmap, r_native_frame_overlay_pixels, NULL);
     r_native_frame_overlay_scratch_used[cache_slot] = 1;
     if (format == GR_TEXFMT_ARGB_1555)
-        r_native_frame_scratch_sprite[slot] = sprite;
+        r_native_frame_scratch_sprite[plan.slot] = sprite;
     if (sprite) {
         ++r_native_frame_sprite_uploads;
         ++r_native_frame_sprite_frame_uploads;
@@ -332,27 +441,59 @@ GrTextureFormat_t frame_overlay_picture_format(int transparent_index)
     return transparent_index >= 0 ? GR_TEXFMT_ARGB_1555 : GR_TEXFMT_RGB_565;
 }
 
+/* Per-format 256-entry palette LUTs, rebuilt only when the palette content
+ * changes. Indexed conversion is per pixel on every HUD upload, so paying the
+ * 256-entry build once beats repeating the shifts and masks per texel. */
+static uint16_t frame_overlay_lut[2][256];
+static uint32_t frame_overlay_lut_hash[2];
+static int frame_overlay_lut_valid[2];
+
+static const uint16_t *frame_overlay_palette_lut(const byte *palette,
+        GrTextureFormat_t format)
+{
+    int which = format == GR_TEXFMT_RGB_565 ? 1 : 0;
+    uint32_t hash;
+    unsigned i;
+    if (!r_native_frame_overlay_palette_hash_valid ||
+            r_native_frame_overlay_palette_source != palette) {
+        r_native_frame_overlay_palette_source = palette;
+        r_native_frame_overlay_palette_hash = frame_overlay_palette_hash(palette);
+        r_native_frame_overlay_palette_hash_valid = 1;
+    }
+    hash = r_native_frame_overlay_palette_hash;
+    if (!frame_overlay_lut_valid[which] || frame_overlay_lut_hash[which] != hash) {
+        for (i = 0; i < 256U; ++i)
+            frame_overlay_lut[which][i] = which ?
+                    frame_overlay_palette_pixel_rgb565(palette, i) :
+                    frame_overlay_palette_pixel(palette, i);
+        frame_overlay_lut_hash[which] = hash;
+        frame_overlay_lut_valid[which] = 1;
+    }
+    return frame_overlay_lut[which];
+}
+
 void frame_overlay_build_tile(const byte *pixels, int source_rowbytes,
         uint32_t source_x, uint32_t source_y, uint32_t width, uint32_t height,
-        uint32_t storage_side, const byte *palette, int transparent_index,
+        uint32_t storage_stride, const byte *palette, int transparent_index,
         const byte *translation, GrTextureFormat_t format)
 {
     uint32_t x, y;
+    const uint16_t *lut = frame_overlay_palette_lut(palette, format);
+    /* Only the used rows are ever sampled (point sampling, t < height), so
+     * clear those rows instead of the whole allocation. */
     memset(r_native_frame_overlay_pixels, 0,
-            storage_side * storage_side * sizeof(uint16_t));
+            storage_stride * height * sizeof(uint16_t));
     for (y = 0; y < height; ++y) {
         const byte *source = pixels +
                 (source_y + y) * (uint32_t)source_rowbytes + source_x;
         uint16_t *destination = r_native_frame_overlay_pixels +
-                y * storage_side;
+                y * storage_stride;
         for (x = 0; x < width; ++x) {
             unsigned index = source[x];
             if (transparent_index >= 0 && index == (unsigned)transparent_index)
                 continue;
             if (translation) index = translation[index];
-            destination[x] = format == GR_TEXFMT_RGB_565 ?
-                    frame_overlay_palette_pixel_rgb565(palette, index) :
-                    frame_overlay_palette_pixel(palette, index);
+            destination[x] = lut[index];
         }
     }
 }
@@ -403,14 +544,18 @@ int frame_overlay_font_texture(const byte *font_atlas,
         }
     }
     memset(r_native_frame_overlay_pixels, 0, R_NATIVE_OVERLAY_FONT_BYTES);
-    for (y = 0; y < R_NATIVE_OVERLAY_FONT_SIDE; ++y) {
-        const byte *source = font_atlas + y * (uint32_t)font_rowbytes;
-        uint16_t *destination = r_native_frame_overlay_pixels +
-                y * R_NATIVE_OVERLAY_FONT_SIDE;
-        for (x = 0; x < R_NATIVE_OVERLAY_FONT_SIDE; ++x) {
-            unsigned index = source[x];
-            if (index)
-                destination[x] = frame_overlay_palette_pixel(palette, index);
+    {
+        const uint16_t *lut = frame_overlay_palette_lut(palette,
+                GR_TEXFMT_ARGB_1555);
+        for (y = 0; y < R_NATIVE_OVERLAY_FONT_SIDE; ++y) {
+            const byte *source = font_atlas + y * (uint32_t)font_rowbytes;
+            uint16_t *destination = r_native_frame_overlay_pixels +
+                    y * R_NATIVE_OVERLAY_FONT_SIDE;
+            for (x = 0; x < R_NATIVE_OVERLAY_FONT_SIDE; ++x) {
+                unsigned index = source[x];
+                if (index)
+                    destination[x] = lut[index];
+            }
         }
     }
     guTexDownloadMipMap(handle, r_native_frame_overlay_pixels, NULL);
@@ -542,6 +687,11 @@ int R_NativeFrameOverlayReady(void)
     r_native_life_result_t result;
     int console_only;
     if (!R_NativeFrameIsActive()) return 0;
+    /* The 3D scene, warp and contents tint are complete; 2D drawing starts
+     * here and must not inherit table fog. The debug calibration triangle is
+     * drawn first, while fog is still meaningful. */
+    R_NativeFogCalibrationDraw();
+    R_NativeFogEnd();
     if (r_native_frame_overlay_phase && r_native_frame_overlay_life_open)
         return 1;
     if (r_native_frame_overlay_phase || r_native_frame_overlay_life_open)
@@ -651,7 +801,7 @@ int R_NativeFrameDrawIndexed(int x, int y, int width, int height,
     int clip;
     uint32_t image_x, image_y, visible_width, visible_height;
     uint32_t tile_y;
-    uint16_t required_slots = 0;
+    uint64_t required_slots = 0;
     if (!r_native_frame_overlay_phase || !r_native_frame_overlay_life_open ||
         !R_NativeFrameIsActive())
         return 0;
@@ -672,22 +822,20 @@ int R_NativeFrameDrawIndexed(int x, int y, int width, int height,
      * A texture-arena reset can invalidate prior handles, so the reservation
      * helper repeats after any reset and fails before this image is drawn. */
     for (tile_y = 0; tile_y < visible_height;
-            tile_y += R_NATIVE_OVERLAY_TEXTURE_SIDE) {
+            tile_y += R_NATIVE_OVERLAY_TILE_HEIGHT) {
         uint32_t tile_height = visible_height - tile_y;
         uint32_t tile_x;
-        if (tile_height > R_NATIVE_OVERLAY_TEXTURE_SIDE)
-            tile_height = R_NATIVE_OVERLAY_TEXTURE_SIDE;
+        if (tile_height > R_NATIVE_OVERLAY_TILE_HEIGHT)
+            tile_height = R_NATIVE_OVERLAY_TILE_HEIGHT;
         for (tile_x = 0; tile_x < visible_width;
-                tile_x += R_NATIVE_OVERLAY_TEXTURE_SIDE) {
+                tile_x += R_NATIVE_OVERLAY_TILE_WIDTH) {
             uint32_t tile_width = visible_width - tile_x;
-            uint32_t side, slot;
-            GrLOD_t lod;
-            if (tile_width > R_NATIVE_OVERLAY_TEXTURE_SIDE)
-                tile_width = R_NATIVE_OVERLAY_TEXTURE_SIDE;
-            if (!frame_overlay_texture_side(tile_width, tile_height,
-                        &side, &slot, &lod))
+            r_native_overlay_texture_plan_t plan;
+            if (tile_width > R_NATIVE_OVERLAY_TILE_WIDTH)
+                tile_width = R_NATIVE_OVERLAY_TILE_WIDTH;
+            if (!frame_overlay_texture_plan(tile_width, tile_height, &plan))
                 return 1;
-            required_slots |= (uint16_t)(1U << slot);
+            required_slots |= (uint64_t)1 << plan.slot;
         }
     }
     if (!frame_overlay_reserve_slots(required_slots,
@@ -697,24 +845,22 @@ int R_NativeFrameDrawIndexed(int x, int y, int width, int height,
     }
 
     for (tile_y = 0; tile_y < visible_height;
-            tile_y += R_NATIVE_OVERLAY_TEXTURE_SIDE) {
+            tile_y += R_NATIVE_OVERLAY_TILE_HEIGHT) {
         uint32_t tile_height = visible_height - tile_y;
         uint32_t tile_x;
-        if (tile_height > R_NATIVE_OVERLAY_TEXTURE_SIDE)
-            tile_height = R_NATIVE_OVERLAY_TEXTURE_SIDE;
+        if (tile_height > R_NATIVE_OVERLAY_TILE_HEIGHT)
+            tile_height = R_NATIVE_OVERLAY_TILE_HEIGHT;
         for (tile_x = 0; tile_x < visible_width;
-                tile_x += R_NATIVE_OVERLAY_TEXTURE_SIDE) {
+                tile_x += R_NATIVE_OVERLAY_TILE_WIDTH) {
             uint32_t tile_width = visible_width - tile_x;
-            uint32_t side, slot;
-            GrLOD_t lod;
+            r_native_overlay_texture_plan_t plan;
             GrMipMapId_t mipmap;
             int dest_x, dest_y, screen_x, screen_y;
             int screen_right, screen_bottom;
             float uv_scale;
-            if (tile_width > R_NATIVE_OVERLAY_TEXTURE_SIDE)
-                tile_width = R_NATIVE_OVERLAY_TEXTURE_SIDE;
-            if (!frame_overlay_texture_side(tile_width, tile_height,
-                        &side, &slot, &lod))
+            if (tile_width > R_NATIVE_OVERLAY_TILE_WIDTH)
+                tile_width = R_NATIVE_OVERLAY_TILE_WIDTH;
+            if (!frame_overlay_texture_plan(tile_width, tile_height, &plan))
                 return 1;
             if (!frame_overlay_picture_texture(pixels, source_rowbytes,
                     image_x + tile_x, image_y + tile_y,
@@ -734,7 +880,7 @@ int R_NativeFrameDrawIndexed(int x, int y, int width, int height,
             screen_y = frame_overlay_scale_y(dest_y);
             screen_right = frame_overlay_scale_x(dest_x + (int)tile_width);
             screen_bottom = frame_overlay_scale_y(dest_y + (int)tile_height);
-            uv_scale = frame_glide_uv_scale(side);
+            uv_scale = frame_glide_uv_scale(plan.long_side);
             frame_overlay_quad((float)screen_x, (float)screen_y,
                     (float)screen_right, (float)screen_bottom,
                     255.0f, 255.0f, 255.0f, 255.0f,

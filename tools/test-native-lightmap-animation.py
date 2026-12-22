@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,8 @@ def module(name):
 
 
 def extract_function(source, name):
-    match = re.search(r'(?m)^static [^\n]*\b' + re.escape(name) + r'\s*\(', source)
+    match = re.search(r'(?m)^(?:static\s+)?[A-Za-z_][A-Za-z0-9_ \t\*]*\b'
+                      + re.escape(name) + r'\s*\(', source)
     if not match:
         raise ValueError('production function not found: ' + name)
     opening = source.find('{', match.end())
@@ -97,7 +99,7 @@ def main():
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
 
-    frame = FRAME.read_text(encoding='utf-8')
+    frame = production_source(ROOT)
     fixture = FIXTURE.read_text(encoding='utf-8')
     model_header = MODEL_HEADER.read_text(encoding='utf-8')
     layout_header = LAYOUT_HEADER.read_text(encoding='utf-8')

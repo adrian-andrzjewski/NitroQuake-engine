@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from native_host_test_compiler import select_host_compiler
+from native_production_source import production_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +31,7 @@ def main():
     parser.add_argument('--host-compiler', type=Path)
     args = parser.parse_args()
     compiler, host = select_host_compiler(module('djgpp-assembler-tool'), args.host_compiler)
-    source = SOURCE.read_text(encoding='utf-8')
+    source = production_source(ROOT)
     packer = module('test-native-texture-oracle').function(
         source, 'frame_texture_crop_prepare', 'int')
     fixture = FIXTURE.read_text(encoding='utf-8')
@@ -50,13 +51,15 @@ def main():
     subprocess.run(command, check=True, timeout=90)
     result = subprocess.run([str(executable)], check=True, capture_output=True,
                             text=True, timeout=30)
-    counts = re.fullmatch(r'P8 crop copies match (\d+) bytes in (\d+) cases', result.stdout.strip())
-    if not counts or int(counts[1]) < 10_000_000 or int(counts[2]) < 900:
+    counts = re.fullmatch(r'Crop copies match (\d+) P8 and (\d+) RGB565 bytes in (\d+) cases',
+                          result.stdout.strip())
+    if not counts or int(counts[1]) < 10_000_000 or int(counts[2]) != 2 * int(counts[1]) or int(counts[3]) < 900:
         raise ValueError('unexpected or incomplete crop coverage: ' + result.stdout)
     report = {
         'pass': True,
         'checkedBytes': int(counts[1]),
-        'cases': int(counts[2]),
+        'rgb565CheckedBytes': int(counts[2]),
+        'cases': int(counts[3]),
         'sha256': {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (SOURCE, FIXTURE, generated, executable)},
         'compilerSha256': hashlib.sha256(host.read_bytes()).hexdigest(),

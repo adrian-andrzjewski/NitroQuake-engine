@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from native_production_source import production_source
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXTURE_FIXTURE = ROOT / 'tools/tests/native/engine-fullbright.c'
@@ -132,7 +133,7 @@ def main():
     texture_checks, texture_output = compile_run([str(texture_exe)],
                                                   'fullbright texture fixture')
 
-    source = FRAME_SOURCE.read_text(encoding='utf-8')
+    source = production_source(ROOT)
     # NB-16: TMU0 sampler helpers moved to their own TU.
     sampler_source = SAMPLER_SOURCE.read_text(encoding='utf-8')
     entity_source = ENTITY_SOURCE.read_text(encoding='utf-8')

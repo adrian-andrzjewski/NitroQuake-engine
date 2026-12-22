@@ -8,6 +8,7 @@
 #include "r_native_sst_resources.h"
 #include "r_native_sst_raster.h"
 #include "native/nq_sst_sampling.h"
+#include "tests/bench486/bench486_profile.h"
 #include <string.h>
 
 #define BANK_BYTES 0x200000U
@@ -29,6 +30,7 @@ static uint32_t bank_bytes(void)
  * initial gap is counted in the cursor; it is not reported as usable memory. */
 #define BORROW_PREFIX 174752U
 #define PACK_WORDS 65536U
+#define TEXTURE_FORMAT_MASK (15U << 8)
 
 typedef struct { int small, large, aspect, format; } descriptor_t;
 typedef struct {
@@ -45,20 +47,23 @@ typedef struct { payload_t payload; unsigned state; } raw_t;
 typedef struct { int clamp_s, clamp_t, minimum, maximum, mip_mode, bias, lod_blend; } sampler_t;
 
 static struct {
-    uint32_t generation, cursor, count;
+    uint32_t generation, cursor, count, retired_count;
     int live, bound, bound_raw, allow_mipmap_dither;
     uint32_t bound_slot, bound_mask;
     descriptor_t bound_desc;
     sampler_t sampler;
     rnb_texture_binding_t binding;
     managed_t managed[RNB_MAX_TEXTURES];
+    /* Versions survive arena resets and device reopen, so any retired ID
+     * stays invalid even after its slot is filled again. */
+    uint32_t versions[RNB_MAX_TEXTURES];
+    uint16_t retired_slots[RNB_MAX_TEXTURES];
     raw_t raw[RAW_SLOTS];
     /* Reservation ownership is independent of the currently uploaded raw
      * children. Cell maps make overlap retirement proportional to footprint,
      * rather than scanning thousands of lightmaps on each update. */
     uint16_t reservations[CELLS], contents[CELLS];
-    /* Freed managed ranges, sorted by begin and non-overlapping. Addresses
-     * are reusable within a generation; slot indices are not (see Free). */
+    /* Freed managed ranges, sorted by begin and non-overlapping. */
     struct { uint32_t begin, end; } free_ranges[64];
     uint32_t free_count;
     uint32_t words[PACK_WORDS];
@@ -184,6 +189,11 @@ static int free_range_take(const nq_tex_plan_t *p, const nq_sst_storage_t *stora
         if (!placement(p, begin, &candidate) ||
             candidate.end > resources.free_ranges[i].end)
             continue;
+        if (candidate.begin > resources.free_ranges[i].begin &&
+            candidate.end < resources.free_ranges[i].end &&
+            resources.free_count == sizeof(resources.free_ranges) /
+                                    sizeof(resources.free_ranges[0]))
+            continue;
         for (c = candidate.begin / 8U; c < candidate.end / 8U; ++c)
             if (resources.contents[c]) break;
         if (c < candidate.end / 8U) continue;
@@ -202,13 +212,19 @@ static int free_range_take(const nq_tex_plan_t *p, const nq_sst_storage_t *stora
         if (out->end < range_end) {
             fragments[nfrag][0] = out->end; fragments[nfrag][1] = range_end; ++nfrag;
         }
+        if (nfrag == 0U) {
+            for (k = best; k + 1U < resources.free_count; ++k)
+                resources.free_ranges[k] = resources.free_ranges[k + 1U];
+            --resources.free_count;
+        } else if (nfrag == 2U) {
+            for (k = resources.free_count; k > best + 1U; --k)
+                resources.free_ranges[k] = resources.free_ranges[k - 1U];
+            ++resources.free_count;
+        }
         for (k = 0; k < nfrag; ++k) {
             resources.free_ranges[best + k].begin = fragments[k][0];
             resources.free_ranges[best + k].end = fragments[k][1];
         }
-        for (k = best + nfrag; k + 1U < resources.free_count; ++k)
-            resources.free_ranges[k] = resources.free_ranges[k + 1];
-        resources.free_count -= 1U - nfrag;
     }
     return 1;
 }
@@ -238,8 +254,8 @@ static uint32_t managed_index(rnb_id_t id)
 {
     uint32_t index = id & (RNB_MAX_TEXTURES - 1U);
     if (!resources.live || id >= RNB_RAW_HANDLE_BASE ||
-        (id >> ID_BITS) != resources.generation || index >= resources.count ||
-        !resources.managed[index].info.valid) return NO_SLOT;
+        index >= resources.count || !resources.managed[index].info.valid ||
+        (id >> ID_BITS) != resources.versions[index]) return NO_SLOT;
     return index;
 }
 
@@ -297,7 +313,7 @@ static int reset(void)
     if (resources.generation == MAX_GENERATION) return RNB_DeviceFail(NQ_SST_STATE_ERROR);
     if (!RNB_Drain()) return 0;
     ++resources.generation;
-    resources.cursor = resources.count = 0;
+    resources.cursor = resources.count = resources.retired_count = 0;
     resources.free_count = 0;
     resources.bound = 0;
     memset(resources.managed, 0, sizeof(resources.managed));
@@ -355,6 +371,11 @@ uint32_t RNB_TextureAvailable(int tmu)
     return bank_bytes() - resources.cursor + freed;
 }
 
+uint32_t RNB_TextureManagedCount(void)
+{
+    return resources.live ? resources.count - resources.retired_count : 0U;
+}
+
 uint32_t RNB_TextureBytes(uint32_t lod_mask, const rnb_texture_info_t *info)
 {
     nq_tex_plan_t p;
@@ -374,7 +395,7 @@ rnb_id_t RNB_TextureAllocate(int tmu, uint32_t lod_mask, int width, int height,
     nq_sst_allocation_t a;
     descriptor_t d = {smallest, largest, aspect, format};
     managed_t *m;
-    uint32_t begin, i, index;
+    uint32_t begin, i, index, version;
     int q;
     if (!active()) return RNB_NO_TEXTURE;
     if (!unit(tmu) || lod_mask != RNB_MIPMAPLEVELMASK_BOTH || !plan(&d, &p) ||
@@ -387,7 +408,18 @@ rnb_id_t RNB_TextureAllocate(int tmu, uint32_t lod_mask, int width, int height,
         !bias(lod_bias, &q)) {
         RNB_DeviceFail(NQ_SST_INVALID); return RNB_NO_TEXTURE;
     }
-    if (resources.count == RNB_MAX_TEXTURES) return RNB_NO_TEXTURE;
+    if (resources.retired_count)
+        index = resources.retired_slots[resources.retired_count - 1U];
+    else {
+        if (resources.count == RNB_MAX_TEXTURES) return RNB_NO_TEXTURE;
+        index = resources.count;
+    }
+    version = resources.versions[index];
+    if (version == MAX_GENERATION) {
+        RNB_DeviceFail(NQ_SST_STATE_ERROR);
+        return RNB_NO_TEXTURE;
+    }
+    version = version < resources.generation ? resources.generation : version + 1U;
     if (NQ_SST_StoragePlan(&p, &storage)) { RNB_DeviceFail(NQ_SST_INVALID); return RNB_NO_TEXTURE; }
     if (!free_range_take(&p, &storage, &a)) {
         begin = resources.cursor > BORROW_PREFIX ? resources.cursor : BORROW_PREFIX;
@@ -398,15 +430,18 @@ rnb_id_t RNB_TextureAllocate(int tmu, uint32_t lod_mask, int width, int height,
             if (resources.contents[i]) return RNB_NO_TEXTURE;
         resources.cursor = a.end;
     }
-    index = resources.count;
+    if (resources.retired_count)
+        --resources.retired_count;
+    else
+        ++resources.count;
+    resources.versions[index] = version;
     m = &resources.managed[index];
     m->payload.desc = d; m->payload.allocation = a; m->payload.loaded = 0;
     m->info.valid = 1; m->info.tmu = tmu; m->info.format = format;
     m->info.lod_min = smallest; m->info.lod_max = largest; m->info.aspect_ratio = aspect;
     m->mip_mode = mip_mode; m->bias = q; m->lod_blend = lod_blend;
     for (i = a.begin / 8U; i < a.end / 8U; ++i) resources.reservations[i] = (uint16_t)(index + 1U);
-    ++resources.count;
-    return (resources.generation << ID_BITS) | index;
+    return (version << ID_BITS) | index;
 }
 
 const rnb_managed_texture_info_t *RNB_TextureInfo(rnb_id_t id)
@@ -423,10 +458,7 @@ rnb_bool_t RNB_TextureAddress(rnb_id_t id, uint32_t *address)
     return 1;
 }
 
-/* The caller must have drained GPU work referencing the texture first.
- * Slot indices are deliberately not reused within a generation: the count
- * stays monotonic so a stale id can never alias a later texture, while the
- * freed address range becomes reusable immediately. */
+/* The caller must have drained GPU work referencing the texture first. */
 rnb_bool_t RNB_TextureFree(rnb_id_t id)
 {
     uint32_t i, index;
@@ -442,6 +474,7 @@ rnb_bool_t RNB_TextureFree(rnb_id_t id)
         resources.bound = 0;
     m->info.valid = 0;
     m->payload.loaded = 0;
+    resources.retired_slots[resources.retired_count++] = (uint16_t)index;
     free_range_add(m->payload.allocation.begin, m->payload.allocation.end);
     return 1;
 }
@@ -475,15 +508,22 @@ void RNB_ManagedTextureUpload(rnb_id_t id, const void *pixels, const void *ncc_t
     nq_tex_plan_t p;
     nq_sst_download_t download;
     managed_t *m;
+    int success;
     if (!active()) return;
     i = managed_index(id);
     if (i == NO_SLOT || ncc_table) { RNB_DeviceFail(NQ_SST_INVALID); return; }
     m = &resources.managed[i];
     if (!plan(&m->payload.desc, &p)) { RNB_DeviceFail(NQ_SST_INVALID); return; }
-    if (!pack(&p, pixels, &download)) return;
+    BENCH486_PROFILE_ENTER (BENCH486_PROFILE_NATIVE_TMU_PACK);
+    success = pack(&p, pixels, &download);
+    BENCH486_PROFILE_LEAVE ();
+    if (!success) return;
     retire_children(&m->payload.allocation, NO_SLOT);
     m->payload.loaded = 0;
-    if (upload(&m->payload.allocation, &download, -1)) m->payload.loaded = mask(&m->payload.desc);
+    BENCH486_PROFILE_ENTER (BENCH486_PROFILE_NATIVE_TMU_TRANSFER);
+    success = upload(&m->payload.allocation, &download, -1);
+    BENCH486_PROFILE_LEAVE ();
+    if (success) m->payload.loaded = mask(&m->payload.desc);
 }
 
 static void raw_upload(uint32_t address, descriptor_t d, int level, const void *pixels)
@@ -567,21 +607,32 @@ static void sampling(void)
 static void bind(payload_t *r, descriptor_t d, uint32_t slot, int raw)
 {
     nq_sst_sampling_t sample;
-    nq_tex_plan_t p;
+    uint32_t required, geometry;
+    int aspect;
+
+    /* A live payload already has a checked shape and format. A source may
+     * select a shorter mip prefix, which cannot change either field. */
     if (r->desc.large != d.large || r->desc.aspect != d.aspect || r->desc.format != d.format ||
-        d.small > r->desc.small || !plan(&d, &p) || (r->loaded & mask(&d)) != mask(&d)) {
+        d.small < d.large || d.small > r->desc.small) {
         RNB_DeviceFail(NQ_SST_STATE_ERROR); return;
     }
-    if (NQ_SST_SamplingDefault(&sample, r->allocation.base_word, (uint32_t)d.large, 0) ||
-        NQ_SST_SamplingSetGeometry(&sample, p.levels[0].width, p.levels[0].height) ||
-        NQ_SST_SamplingSetFormat(&sample, p.format) || NQ_SST_SamplingSetPerspective(&sample, 1)) {
+    required = mask(&d);
+    if ((r->loaded & required) != required) {
+        RNB_DeviceFail(NQ_SST_STATE_ERROR); return;
+    }
+    if (NQ_SST_SamplingDefault(&sample, r->allocation.base_word, (uint32_t)d.large, 0)) {
         RNB_DeviceFail(NQ_SST_INVALID); return;
     }
+    /* The admitted aspect is a power-of-two ratio. tLOD encodes its
+     * logarithm and a separate S-wider bit. RNB formats are SST-1 codes. */
+    aspect = d.aspect - RNB_ASPECT_1x1;
+    geometry = aspect < 0 ? (1U << 20) | ((uint32_t)(-aspect) << 21) : (uint32_t)aspect << 21;
     resources.bound = 1; resources.bound_raw = raw; resources.bound_slot = slot;
-    resources.bound_mask = mask(&d); resources.bound_desc = d;
+    resources.bound_mask = required; resources.bound_desc = d;
     resources.binding.base_word = sample.base_word;
-    resources.binding.texture_mode = sample.textureMode;
-    resources.binding.t_lod = sample.tLOD;
+    resources.binding.texture_mode = (sample.textureMode & ~TEXTURE_FORMAT_MASK) |
+            ((uint32_t)d.format << 8) | NQ_SST_TEXTURE_PERSPECTIVE;
+    resources.binding.t_lod = sample.tLOD | geometry;
     resources.binding.first_lod = (uint32_t)d.large;
     resources.binding.last_lod = (uint32_t)d.small;
     resources.binding.uniform_lod8 = d.large == 8;
